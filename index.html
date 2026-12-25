@@ -37,6 +37,9 @@ form button{background:var(--accent);color:#fff;border:0;border-radius:24px;padd
 .screen button{padding:12px;border-radius:24px;border:1px solid var(--line);background:none;color:var(--text);font-size:15px}
 .screen form button[type=submit]{background:var(--accent);color:#fff;border:0}
 #lock{z-index:30}
+#attach{background:none;border:1px solid var(--line);color:var(--text);border-radius:24px;padding:0 13px;font-size:20px}
+#picked{padding:0 14px 6px;font-size:13px;color:var(--accent)}
+.msg img,.msg video{display:block;max-width:100%;max-height:220px;border-radius:10px;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -48,7 +51,10 @@ form button{background:var(--accent);color:#fff;border:0;border-radius:24px;padd
 <button type="button">Create a textbook</button>
 <button type="button">See plans</button>
 </nav>
+<div id="picked" hidden></div>
 <form id="form">
+<button id="attach" type="button" aria-label="Add photo, video or PDF">📎</button>
+<input id="file" type="file" accept="image/*,video/*,application/pdf" hidden>
 <input id="box" placeholder="Ask Brain Z anything" autocomplete="off" aria-label="Message">
 <button>Send</button>
 </form>
@@ -99,8 +105,25 @@ function add(text,me){
   t.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   d.appendChild(t);chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;
 }
-function send(text){
-  add(text,true);
+let chosen=null;
+const fileBox=document.getElementById('file'),picked=document.getElementById('picked');
+function clearFile(){chosen=null;fileBox.value='';picked.hidden=true}
+document.getElementById('attach').onclick=()=>fileBox.click();
+picked.onclick=clearFile;
+fileBox.onchange=()=>{
+  const f=fileBox.files[0];if(!f)return;
+  if(f.size>10*1024*1024){clearFile();add('That file is too big. Please choose one under 10 MB.');return}
+  chosen=f;picked.textContent='📎 '+f.name+'  ✕ tap to remove';picked.hidden=false;
+};
+function send(text,file){
+  const mine=add(text,true);
+  if(file){
+    const kind=file.type.startsWith('image/')?'img':file.type.startsWith('video/')?'video':'div';
+    const el=document.createElement(kind);
+    if(kind==='div')el.textContent='📄 '+file.name;
+    else{el.src=URL.createObjectURL(file);if(kind==='video')el.controls=true;else el.alt=file.name}
+    mine.prepend(el);
+  }
   const wait=add('Typing...');
   setTimeout(async()=>{
     const q=text.toLowerCase();
@@ -109,12 +132,12 @@ function send(text){
     else{
       try{
         if(!window.askAI)throw new Error('AI is still loading. Check your network and try again.');
-        const a=await window.askAI(text);wait.remove();add(a);
+        const a=await window.askAI(text,file);wait.remove();add(a);
       }catch(x){console.error(x);wait.remove();add('Sorry, I could not answer: '+String(x.message||x).slice(0,250));}
     }
   },700);
 }
-document.getElementById('form').onsubmit=e=>{e.preventDefault();const v=box.value.trim();if(v){box.value='';send(v)}};
+document.getElementById('form').onsubmit=e=>{e.preventDefault();const f=chosen,v=box.value.trim()||(f?'Explain this file.':'');if(v){box.value='';clearFile();send(v,f)}};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>send(b.textContent));
 mode.onclick=()=>{mode.textContent=document.body.classList.toggle('dark')?'Light':'Dark'};
 document.getElementById('close').onclick=()=>document.getElementById('login').classList.remove('show');
@@ -140,7 +163,13 @@ const ai=getAI(fb,{backend:new GoogleAIBackend()});
 const MODELS=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-4-hydrogen'];
 const chatLog=[];
 const LIMIT=10;
-window.askAI=async text=>{
+const toPart=file=>new Promise((ok,no)=>{
+  const r=new FileReader();
+  r.onload=()=>ok({inlineData:{mimeType:file.type,data:r.result.split(',')[1]}});
+  r.onerror=()=>no(new Error('Could not read the file.'));
+  r.readAsDataURL(file);
+});
+window.askAI=async(text,file)=>{
   const u=auth.currentUser;
   if(!u)return 'Please log in first.';
   const free=!(u.email===OWNER&&u.emailVerified);
@@ -152,7 +181,7 @@ window.askAI=async text=>{
   for(const name of MODELS){
     try{
       const model=getGenerativeModel(ai,{model:name,systemInstruction:'You are Brain Z, a helpful study and general assistant. Answer clearly in plain text without Markdown symbols. CBT practice, textbook downloads, web search and payments are not available in the app yet.'});
-      const r=await model.startChat({history:chatLog.slice(-10)}).sendMessage(text);
+      const r=await model.startChat({history:chatLog.slice(-10)}).sendMessage(file?[{text},await toPart(file)]:text);
       const answer=r.response.text();
       chatLog.push({role:'user',parts:[{text}]},{role:'model',parts:[{text:answer}]});
       if(free){used.n++;try{localStorage.setItem(key,JSON.stringify(used))}catch(e){}}
