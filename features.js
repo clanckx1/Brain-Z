@@ -96,27 +96,43 @@ function cbt(){
   open('CBT Practice');
   button('Result history',()=>history_('Practice'));
   button('Weekly leaderboard',leaders);
-  panel.append(el('p','These are original practice questions, not official WAEC, NECO or JAMB past questions.'));
-  const sub=select('Subject',Object.keys(bank()));
-  const mode=select('Mode',['Practice (answers shown at once)','Exam (timed, answers at the end)']);
-  const mins=field('Exam time in minutes','10','number');
-  button('Start',()=>run(shuffle(bank()[sub.value]).slice(0,50).map(prep),sub.value,mode.selectedIndex===1,Math.min(180,Math.max(1,+mins.value||10))),'go');
-  panel.append(el('p','Or let the AI write questions for any subject (uses one message; check them, AI can be wrong).'));
-  const any=field('Subject or topic','Literature in English');
+  panel.append(el('p','Practice questions, not official WAEC, NECO or JAMB past questions.'));
+  const b=bank();
+  const sub=select('Subject',[...new Set([...SUBJECTS,...Object.keys(b)])]);
   const body=select('Exam style',['WAEC','NECO','JAMB','WAEC GCE','NECO GCE']);
-  const go=button('Make AI questions',async()=>{
-    go.disabled=true;go.textContent='Writing questions...';
+  const mode=select('Mode',['Practice (answers shown at once)','Exam (timed, answers at the end)']);
+  const count=select('Number of questions',['5','10','20','40','50','60']);count.value='10';
+  const mins=field('Exam time in minutes','10','number');
+  const fresh=select('Questions',['Use saved questions first','Make new AI questions']);
+  panel.append(el('p','Where there are not enough saved questions, the AI writes them (needs internet; each set of 20 uses one message). AI can be wrong.'));
+  const status=el('p','');
+  const go=button('Start',async()=>{
+    const name=sub.value,n=+count.value,key='bzAI_'+body.value+'_'+name;
+    const own=b[name]||[],saved=store.get(key,[]);
+    let pool=fresh.selectedIndex?[]:shuffle(own.concat(saved)),made=false;
+    go.disabled=true;
     try{
-      const t=await ai(`Write 10 original multiple choice questions in the style of Nigeria's ${body.value} exam on: ${any.value}. Do not copy real past questions. Reply with only a JSON array. Each item is an array of 7 strings: question, correct option, wrong option, wrong option, wrong option, short explanation, topic.`);
-      const found=t.match(/\[[\s\S]*\]/);
-      if(!found)throw new Error(t.slice(0,200));
-      const list=JSON.parse(found[0]).filter(r=>Array.isArray(r)&&r.length===7);
-      if(!list.length)throw new Error('No questions came back. Try again.');
-      run(list.map(r=>prep(r.map(String))),any.value+' (AI)',mode.selectedIndex===1,Math.min(180,Math.max(1,+mins.value||10)));
-    }catch(e){go.disabled=false;go.textContent='Make AI questions';panel.append(el('p','Could not make questions: '+e.message))}
+      while(pool.length<n){
+        const need=Math.min(20,n-pool.length);
+        status.textContent=`Writing questions... ${pool.length} of ${n} ready`;
+        const t=await ai(`Write ${need} original multiple choice questions on ${name} in the style of Nigeria's ${body.value} exam. Do not copy real past questions. Do not repeat these: ${pool.slice(-30).map(r=>r[0].slice(0,50)).join('; ')}. Reply with only a JSON array. Each item is an array of 7 strings: question, correct option, wrong option, wrong option, wrong option, short explanation, topic.`);
+        const found=t.match(/\[[\s\S]*\]/);
+        if(!found)throw new Error(t.slice(0,200));
+        const list=JSON.parse(found[0]).filter(r=>Array.isArray(r)&&r.length===7).map(r=>r.map(String));
+        if(!list.length)throw new Error('No questions came back. Try again.');
+        made=true;pool=pool.concat(list);store.set(key,store.get(key,[]).concat(list).slice(-200));
+      }
+    }catch(e){
+      if(!pool.length){go.disabled=false;status.textContent='Could not make questions: '+e.message;return}
+      alert(`Only ${pool.length} questions are ready. ${e.message}`);
+    }
+    if(!panel.contains(status))return;
+    run(pool.slice(0,n).map(prep),name,mode.selectedIndex===1,Math.min(180,Math.max(1,+mins.value||10)));
   },'go');
+  panel.append(status);
   button('Back to chat',close);
 }
+const SUBJECTS=['English','Mathematics','Further Mathematics','Physics','Chemistry','Biology','Agricultural Science','Economics','Government','Literature in English','Commerce','Financial Accounting','Geography','History','Civic Education','Christian Religious Studies','Islamic Religious Studies','Computer Studies','Data Processing','Marketing','Office Practice','Insurance','Animal Husbandry','Fisheries','Food and Nutrition','Home Management','Clothing and Textiles','Physical Education','Health Education','Visual Art','Music','Technical Drawing','Basic Electricity','Basic Electronics','Auto Mechanics','Building Construction','Woodwork','Metalwork','Yoruba','Hausa','Igbo','French','Arabic'];
 function run(qs,subject,exam,minutes){
   let i=0,left=minutes*60,done=false;const picks=[];
   const clock=()=>`Time left ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;
