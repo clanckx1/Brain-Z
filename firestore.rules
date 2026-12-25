@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owner() {
+      return signedIn() && request.auth.token.email == 'brainzcompany12@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    match /users/{id} {
+      allow read: if owner() || (signedIn() && request.auth.uid == id);
+      allow create: if signedIn() && request.auth.uid == id
+        && request.resource.data.keys().hasOnly(['email','plan','blocked','created'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.plan == 'free'
+        && request.resource.data.blocked == false;
+      allow update, delete: if owner();
+    }
+    match /questions/{id} {
+      allow read: if signedIn();
+      allow write: if owner();
+    }
+    match /reports/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid','text','note','at'])
+        && request.resource.data.text.size() <= 3000
+        && request.resource.data.note.size() <= 500;
+      allow read, delete: if owner();
+    }
+    match /scores/{id} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid','week','name','pct'])
+        && request.resource.data.uid == request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.week
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20
+        && request.resource.data.pct is int
+        && request.resource.data.pct >= 0 && request.resource.data.pct <= 100;
+      allow delete: if owner();
+    }
+  }
+}

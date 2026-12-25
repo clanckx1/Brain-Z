@@ -9,7 +9,7 @@ const css=el('style',`
 #panel{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;padding:16px;display:none}
 #panel>*{display:block;width:100%;margin:0 0 10px}
 #panel h2{font-size:21px}#panel p{white-space:pre-wrap}
-#panel button,#panel select,#panel input{padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:15px;text-align:left}
+#panel button{white-space:pre-wrap}#panel button,#panel select,#panel input{padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:15px;text-align:left}
 #panel button.go{background:var(--accent);color:#fff;text-align:center}
 #panel button.right{background:#15803d;color:#fff}#panel button.wrong{background:#b91c1c;color:#fff}#panel button.sel{border:3px solid var(--accent)}
 #tools{display:flex;gap:8px;overflow-x:auto;padding:8px 12px 0}
@@ -60,13 +60,47 @@ Mathematics:[
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const prep=r=>({q:r[0],a:r[1],opts:shuffle(r.slice(1,5)),why:r[5],topic:r[6]});
 
+const cloud=()=>window.bzCloud;
+const week=()=>{const d=new Date();d.setDate(d.getDate()-(d.getDay()+6)%7);return d.toLocaleDateString('en-CA')};
+async function refreshBank(){
+  if(!cloud())return;
+  try{store.set('bzExtra',(await cloud().questions()).map(q=>({s:q.subject,r:q.r})))}catch(e){console.warn(e.code||e)}
+}
+const bank=()=>{const all={};for(const k in BANK)all[k]=BANK[k].slice();store.get('bzExtra',[]).forEach(q=>(all[q.s]=all[q.s]||[]).push(q.r));return all};
+addEventListener('bzprofile',refreshBank);
+
+function history_(mode){
+  open('Result history');
+  button('Practice mode',()=>history_('Practice'),mode==='Practice'?'go':'');
+  button('Exam mode',()=>history_('Exam'),mode==='Exam'?'go':'');
+  const all=store.get('bzScores_'+uid,[]).filter(p=>(p.m||'Practice')===mode).reverse();
+  if(!all.length)panel.append(el('p','No '+mode.toLowerCase()+' results yet.'));
+  all.forEach(p=>button(`${p.d} — ${p.s}: ${p.n}/${p.t}`,()=>{
+    open(`${mode}: ${p.s} ${p.n}/${p.t}`);
+    (p.r||[]).forEach(line=>panel.append(el('p',line)));
+    if(!p.r)panel.append(el('p','No answers were saved for this old result.'));
+    button('Back to history',()=>history_(mode),'go');
+  }));
+  button('Back',cbt);
+}
+async function leaders(){
+  open('This week\'s leaderboard');
+  const status=el('p','Loading...');panel.append(status);button('Back',cbt);
+  try{
+    const rows=(await cloud().leaders(week())).sort((a,b)=>b.pct-a.pct).slice(0,20);
+    status.textContent=rows.length?rows.map((r,i)=>`${i+1}. ${r.name} — ${r.pct}%`).join('\n'):'No scores yet. Take an English or Mathematics exam to join.';
+  }catch(e){status.textContent='Leaderboard is not ready yet.'}
+}
+
 function cbt(){
   open('CBT Practice');
+  button('Result history',()=>history_('Practice'));
+  button('Weekly leaderboard',leaders);
   panel.append(el('p','These are original practice questions, not official WAEC, NECO or JAMB past questions.'));
-  const sub=select('Subject',['English','Mathematics']);
+  const sub=select('Subject',Object.keys(bank()));
   const mode=select('Mode',['Practice (answers shown at once)','Exam (timed, answers at the end)']);
   const mins=field('Exam time in minutes','10','number');
-  button('Start',()=>run(shuffle(BANK[sub.value]).map(prep),sub.value,mode.selectedIndex===1,Math.min(180,Math.max(1,+mins.value||10))),'go');
+  button('Start',()=>run(shuffle(bank()[sub.value]).slice(0,50).map(prep),sub.value,mode.selectedIndex===1,Math.min(180,Math.max(1,+mins.value||10))),'go');
   panel.append(el('p','Or let the AI write questions for any subject (uses one message; check them, AI can be wrong).'));
   const any=field('Subject or topic','Literature in English');
   const body=select('Exam style',['WAEC','NECO','JAMB','WAEC GCE','NECO GCE']);
@@ -78,11 +112,9 @@ function cbt(){
       if(!found)throw new Error(t.slice(0,200));
       const list=JSON.parse(found[0]).filter(r=>Array.isArray(r)&&r.length===7);
       if(!list.length)throw new Error('No questions came back. Try again.');
-      run(list.map(r=>prep(r.map(String))),any.value,mode.selectedIndex===1,Math.min(180,Math.max(1,+mins.value||10)));
+      run(list.map(r=>prep(r.map(String))),any.value+' (AI)',mode.selectedIndex===1,Math.min(180,Math.max(1,+mins.value||10)));
     }catch(e){go.disabled=false;go.textContent='Make AI questions';panel.append(el('p','Could not make questions: '+e.message))}
   },'go');
-  const past=store.get('bzScores_'+uid,[]);
-  if(past.length)panel.append(el('h2','Past results'),el('p',past.slice(-5).reverse().map(p=>`${p.d}  ${p.s}: ${p.n}/${p.t}`).join('\n')));
   button('Back to chat',close);
 }
 function run(qs,subject,exam,minutes){
@@ -113,11 +145,18 @@ function run(qs,subject,exam,minutes){
   function finish(){
     if(done)return;done=true;clearInterval(timer);
     const score=qs.filter((q,n)=>picks[n]===q.a).length;
-    const all=store.get('bzScores_'+uid,[]);all.push({d:new Date().toLocaleDateString(),s:subject,n:score,t:qs.length});store.set('bzScores_'+uid,all.slice(-30));
+    const all=store.get('bzScores_'+uid,[]);all.push({d:new Date().toLocaleDateString(),s:subject,n:score,t:qs.length,m:exam?'Exam':'Practice',
+      r:qs.map((q,n)=>`${n+1}. ${q.q}\nYour answer: ${picks[n]??'none'}\nCorrect: ${q.a}\n${q.why}`)});store.set('bzScores_'+uid,all.slice(-60));
+    if(exam&&BANK[subject]&&qs.length>=10&&cloud()){
+      let name=store.get('bzName',null);
+      if(name===null){name=(prompt('Nickname for the leaderboard (leave empty to stay off it)')||'').trim().slice(0,20);store.set('bzName',name)}
+      if(name)cloud().score(week(),name,Math.round(score*100/qs.length)).catch(e=>console.warn(e.code||e));
+    }
     open(`Score: ${score} of ${qs.length}`);
     const weak=[...new Set(qs.filter((q,n)=>picks[n]!==q.a).map(q=>q.topic))];
     panel.append(el('p',weak.length?'Topics to revise: '+weak.join(', '):'Excellent, all correct!'));
     qs.forEach((q,n)=>panel.append(el('p',`${n+1}. ${q.q}\nYour answer: ${picks[n]??'none'}\nCorrect: ${q.a}\n${q.why}`)));
+    button('Report a wrong question',()=>report(subject+' test: '+qs.map(q=>q.q).join(' | ')));
     button('New test',cbt,'go');button('Back to chat',close);
   }
   clearInterval(timer);
@@ -179,12 +218,91 @@ tool('Clear chat',()=>{
   store.set('bzChat_'+uid,[]);location.reload();
 });
 
+async function report(text){
+  const note=prompt('What is wrong?');
+  if(note===null)return;
+  try{await cloud().report(text,note);alert('Report sent. Thank you.')}catch(e){alert('Reports are not ready yet.')}
+}
+let searching=false;
+tool('🌐 Search: off',()=>{});
+const sb=tools.lastChild;
+sb.onclick=()=>{searching=!searching;window.bzSearch=searching;sb.textContent='🌐 Search: '+(searching?'on':'off')};
+
+// Owner tools
+function manage(){
+  if(!cloud()?.isOwner())return alert('Owner only.');
+  document.getElementById('login').classList.remove('show');
+  open('Manage Brain Z');
+  button('Add CBT questions',addQ,'go');button('Delete questions',delQ);button('Reports',showReports);button('Users',showUsers);button('Back to chat',close);
+}
+async function load(title,fn){
+  open(title);const status=el('p','Loading...');panel.append(status);button('Back',manage);
+  try{await fn(status)}catch(e){status.textContent='Not ready: publish the database rules first. ('+(e.code||e.message)+')'}
+}
+function addQ(){
+  open('Add CBT questions');
+  const sub=field('Subject (for example Literature)','');
+  panel.append(el('p','One question per line:\nquestion | correct | wrong | wrong | wrong | explanation | topic\nOnly add past questions you have permission to use.'));
+  const area=el('textarea');area.rows=8;area.style.cssText='padding:12px;border-radius:14px;background:var(--card);color:var(--text);border:1px solid var(--line)';panel.append(area);
+  panel.append(el('p','Or choose a photo or PDF of questions and let the AI type them out. Check every answer.'));
+  const file=field('Document','', 'file');file.accept='image/*,application/pdf';
+  file.onchange=async()=>{
+    const f=file.files[0];if(!f)return;
+    if(f.size>10*1024*1024)return alert('Choose a file under 10 MB.');
+    area.value='Reading...';
+    try{area.value=await window.askAI('Copy the multiple choice questions in this file. One per line, exactly: question | correct | wrong | wrong | wrong | short explanation | topic. No other text.',f,{alone:true})}catch(e){area.value='';alert(e.message)}
+  };
+  button('Save questions',async()=>{
+    const rows=area.value.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(r=>r.length===7&&r.every(Boolean));
+    if(!sub.value.trim()||!rows.length)return alert('Type a subject and at least one complete line.');
+    try{for(const r of rows)await cloud().addQuestion(sub.value.trim(),r);await refreshBank();area.value='';alert(rows.length+' questions saved.')}
+    catch(e){alert('Could not save: '+(e.code||e.message))}
+  },'go');
+  button('Back',manage);
+}
+function delQ(){
+  load('Delete questions',async status=>{
+    const all=await cloud().questions();status.textContent=all.length?'Tap a question to delete it.':'You have not added any.';
+    all.forEach(q=>button(q.subject+': '+q.r[0],async()=>{if(confirm('Delete this question?')){await cloud().delQuestion(q.id);await refreshBank();delQ()}}));
+  });
+}
+function showReports(){
+  load('Reports',async status=>{
+    const all=await cloud().reports();status.textContent=all.length?'Tap a report to delete it.':'No reports.';
+    all.forEach(r=>button(r.note+'\n'+r.text.slice(0,300),async()=>{if(confirm('Delete this report?')){await cloud().delReport(r.id);showReports()}}));
+  });
+}
+function showUsers(){
+  load('Users',async status=>{
+    const all=await cloud().users();status.textContent=all.length+' users. Tap one to change.';
+    all.forEach(u=>button(`${u.email}\n${u.plan}${u.blocked?' — BLOCKED':''}`,()=>{
+      open(u.email);
+      const plan=select('Plan (free of charge)',['free','standard','pro','ultra']);plan.value=u.plan;
+      button('Save plan',async()=>{await cloud().setUser(u.id,{plan:plan.value});showUsers()},'go');
+      button(u.blocked?'Unblock':'Block',async()=>{await cloud().setUser(u.id,{blocked:!u.blocked});showUsers()});
+      button('Back',showUsers);
+    }));
+  });
+}
+const sf=document.getElementById('sf');
+if(sf){const b=el('button','Manage app');b.type='button';b.onclick=manage;sf.prepend(b)}
+addEventListener('bzprofile',()=>{
+  if(!window.bzProfile?.blocked)return;
+  const wall=el('div','This account has been blocked. Contact the owner.','screen');wall.style.zIndex=40;
+  const out=el('button','Log out');out.onclick=()=>document.getElementById('logout').click();wall.append(out);document.body.append(wall);
+});
+
 const textOf=m=>[...m.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('');
 function speakButton(m){
   if(m.classList.contains('me')||m.querySelector('.say')||textOf(m)==='Typing...'||!window.speechSynthesis)return;
   const b=el('button','🔊 Listen','say');b.type='button';
   b.onclick=()=>{if(speechSynthesis.speaking)return speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(textOf(m)))};
   m.append(b);
+  const rb=el('button','⚑ Report','say');rb.type='button';rb.onclick=()=>report(textOf(m));m.append(rb);
+  if(window.bzSuggest){
+    const f=el('iframe');f.sandbox='allow-popups allow-popups-to-escape-sandbox';f.srcdoc='<base target="_blank">'+window.bzSuggest;
+    f.style.cssText='width:100%;height:60px;border:0;display:block;margin-top:6px';m.append(f);window.bzSuggest=null;
+  }
 }
 let ready=false;
 function save(){
@@ -204,4 +322,6 @@ addEventListener('bzuser',e=>{
   });
   ready=true;chat.scrollTop=chat.scrollHeight;
 });
+refreshBank();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(e=>console.warn(e));
 })();

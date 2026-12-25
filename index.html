@@ -173,7 +173,8 @@ const toPart=file=>new Promise((ok,no)=>{
 window.askAI=async(text,file,opts={})=>{
   const u=auth.currentUser;
   if(!u)return 'Please log in first.';
-  const free=!(u.email===OWNER&&u.emailVerified);
+  if(window.bzProfile?.blocked)return 'This account has been blocked.';
+  const free=!(u.email===OWNER&&u.emailVerified)&&(window.bzProfile?.plan||'free')==='free';
   const key='bzUsed_'+u.uid, today=new Date().toLocaleDateString('en-CA');
   let used={d:today,n:0};
   try{const v=JSON.parse(localStorage.getItem(key));if(v&&v.d===today)used=v}catch(e){}
@@ -181,9 +182,16 @@ window.askAI=async(text,file,opts={})=>{
   let last;
   for(const name of MODELS){
     try{
-      const model=getGenerativeModel(ai,{model:name,systemInstruction:'You are Brain Z, a helpful study and general assistant. Answer clearly in plain text without Markdown symbols. The app has its own CBT practice and textbook buttons below the chat. Web search, image or video creation and payments are not available yet.'});
+      const useSearch=window.bzSearch&&!opts.alone;
+      const model=getGenerativeModel(ai,{model:name,...(useSearch?{tools:[{googleSearch:{}}]}:{}),systemInstruction:'You are Brain Z, a helpful study and general assistant. Answer clearly in plain text without Markdown symbols. The app has its own CBT practice and textbook buttons below the chat. Web search works when the user turns it on. Image or video creation and payments are not available yet.'});
       const r=await model.startChat({history:opts.alone?[]:chatLog.slice(-10)}).sendMessage(file?[{text},await toPart(file)]:text);
-      const answer=r.response.text();
+      let answer=r.response.text();
+      const g=r.response.candidates?.[0]?.groundingMetadata;
+      if(useSearch&&g){
+        window.bzSuggest=g.searchEntryPoint?.renderedContent||null;
+        const src=(g.groundingChunks||[]).map(c=>c.web?.title).filter(Boolean);
+        if(src.length)answer+='\n\nSources: '+[...new Set(src)].join(', ');
+      }
       if(!opts.alone)chatLog.push({role:'user',parts:[{text}]},{role:'model',parts:[{text:answer}]});
       if(free){used.n++;try{localStorage.setItem(key,JSON.stringify(used))}catch(e){}}
       return answer;
@@ -276,5 +284,6 @@ if(isSignInWithEmailLink(auth,location.href)){
   }else say('This email is not allowed.');
 }
 </script>
+<script type="module" src="cloud.js"></script>
 </body>
 </html>
