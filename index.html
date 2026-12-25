@@ -143,6 +143,7 @@ mode.onclick=()=>{mode.textContent=document.body.classList.toggle('dark')?'Light
 document.getElementById('close').onclick=()=>document.getElementById('login').classList.remove('show');
 add("Hello, I'm Brain 🧠 Z. What would you like to learn today?");
 </script>
+<script src="features.js"></script>
 <script type="module">
 import {initializeAppCheck,ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js";
 import {getAI,getGenerativeModel,GoogleAIBackend} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-ai.js";
@@ -169,7 +170,7 @@ const toPart=file=>new Promise((ok,no)=>{
   r.onerror=()=>no(new Error('Could not read the file.'));
   r.readAsDataURL(file);
 });
-window.askAI=async(text,file)=>{
+window.askAI=async(text,file,opts={})=>{
   const u=auth.currentUser;
   if(!u)return 'Please log in first.';
   const free=!(u.email===OWNER&&u.emailVerified);
@@ -180,10 +181,10 @@ window.askAI=async(text,file)=>{
   let last;
   for(const name of MODELS){
     try{
-      const model=getGenerativeModel(ai,{model:name,systemInstruction:'You are Brain Z, a helpful study and general assistant. Answer clearly in plain text without Markdown symbols. CBT practice, textbook downloads, web search and payments are not available in the app yet.'});
-      const r=await model.startChat({history:chatLog.slice(-10)}).sendMessage(file?[{text},await toPart(file)]:text);
+      const model=getGenerativeModel(ai,{model:name,systemInstruction:'You are Brain Z, a helpful study and general assistant. Answer clearly in plain text without Markdown symbols. The app has its own CBT practice and textbook buttons below the chat. Web search, image or video creation and payments are not available yet.'});
+      const r=await model.startChat({history:opts.alone?[]:chatLog.slice(-10)}).sendMessage(file?[{text},await toPart(file)]:text);
       const answer=r.response.text();
-      chatLog.push({role:'user',parts:[{text}]},{role:'model',parts:[{text:answer}]});
+      if(!opts.alone)chatLog.push({role:'user',parts:[{text}]},{role:'model',parts:[{text:answer}]});
       if(free){used.n++;try{localStorage.setItem(key,JSON.stringify(used))}catch(e){}}
       return answer;
     }catch(e){last=e}
@@ -255,7 +256,7 @@ $('forgot').onclick=async()=>{
   if(!$('um').reportValidity())return;
   try{await sendPasswordResetEmail(auth,$('um').value.trim());note('If that email has an account, a reset link was sent. Check Spam too.')}catch(x){note(why(x))}
 };
-onAuthStateChanged(auth,u=>{$('gate').hidden=!!u;if(!u)note('')});
+onAuthStateChanged(auth,u=>{dispatchEvent(new CustomEvent('bzuser',{detail:u?u.uid:null}));$('gate').hidden=!!u;if(!u)note('')});
 $('eye').onclick=()=>{
   const show=$('pass').type==='password';
   $('pass').type=$('newpass').type=show?'text':'password';
