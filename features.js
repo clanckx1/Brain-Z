@@ -114,7 +114,7 @@ async function collect(name,style,n,fresh,say){
   const key='bzAI_'+style+'_'+name,own=bank()[name]||[];
   let pool=fresh?[]:shuffle(own.concat(store.get(key,[]))),tries=0;
   // English always carries some literature questions (1 in 5)
-  const lit=name==='English'?shuffle((style==='JAMB'?window.BZ_NOVEL:(window.BZ_BANK||{})['Literature in English'])||[]).slice(0,Math.round(n/5)):[];
+  const lit=name==='English'?shuffle(style==='JAMB'?(window.BZ_NOVEL||[]).concat((bank().English||[]).filter(r=>/novel/i.test(r[6]))):bank()['Literature in English']||[]).slice(0,Math.round(n/5)):[];
   n-=lit.length;
   const seen=new Set();pool=pool.filter(r=>!seen.has(r[0])&&seen.add(r[0]));
   while(pool.length<n&&tries++<5){
