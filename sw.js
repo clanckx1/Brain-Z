@@ -1,6 +1,6 @@
 // Offline support: always try the network first, use the saved copy when offline
-const C='brainz-v5';
-self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','features.js','attach.js','cloud.js',
+const C='brainz-v6';
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','bank.js','features.js','attach.js','cloud.js',
  ...['app','auth','app-check','ai','firestore'].map(n=>`https://www.gstatic.com/firebasejs/13.5.1/firebase-${n}.js`)])))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{

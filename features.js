@@ -57,6 +57,7 @@ Mathematics:[
 ['Factorise: x² − 9','(x−3)(x+3)','(x−9)(x+1)','(x−3)(x−3)','x(x−9)','Difference of two squares.','Algebra'],
 ['A car travels 150 km in 3 hours. Its speed is ___.','50 km/h','45 km/h','147 km/h','450 km/h','Speed = 150 ÷ 3 = 50.','Speed']
 ]};
+Object.entries(window.BZ_BANK||{}).forEach(([k,v])=>BANK[k]=(BANK[k]||[]).concat(v));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const prep=r=>({q:r[0],a:r[1],opts:shuffle(r.slice(1,5)),why:r[5],topic:r[6]});
 
