@@ -151,7 +151,7 @@ function cbt(){
   }
   function time(){mins.value=how.selectedIndex===1?120:picks[0].value==='English'?60:40}
   how.onchange=choose;choose();
-  panel.append(el('p','When there are not enough saved questions, the AI writes them. This needs internet and uses messages (a full 4-subject test can use 5). AI can be wrong.'));
+  panel.append(el('p','When there are not enough saved questions, the AI writes them. This needs internet. After the free CBT period it uses messages (a full 4-subject test can use 5). AI can be wrong.'));
   const status=el('p','');
   const go=button('Start',async()=>{
     const names=how.selectedIndex===1?['English',...picks.map(p=>p.value)]:[picks[0].value];
