@@ -296,15 +296,8 @@ function area(label,value,rows){
 function custom(){
   if(!cloud()?.isOwner())return alert('Owner only.');
   open('Custom space');
-  const note=area('Notice shown to everyone (leave empty for none)',window.bzSite?.announce,2);
-  button('Save notice',async()=>{
-    try{await cloud().saveSite({...window.bzSite,announce:note.value.trim().slice(0,500)});alert('Saved.')}
-    catch(e){alert('Could not save. Publish the database rules first. ('+(e.code||e.message)+')')}
-  },'go');
   button('Add questions or a new subject',addQ);button('Delete questions',delQ);
   button('Back',manage);
 }
-const banner=el('div');banner.style.cssText='display:none;padding:8px 14px;background:var(--accent);color:#fff;font-size:14px;white-space:pre-wrap';$('app').before(banner);
-addEventListener('bzsite',()=>{const t=window.bzSite?.announce||'';banner.textContent=t;banner.style.display=t?'block':'none'});
 cbt();
 })();
