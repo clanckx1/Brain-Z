@@ -2,6 +2,7 @@
 (()=>{
 const MAX=14*1024*1024,input=document.getElementById('file'),tray=document.getElementById('picked');
 input.multiple=true;
+document.getElementById('attach').onclick=()=>input.click();
 let items=[],busy=false;
 const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
 const once=(t,ev)=>new Promise((ok,no)=>{const x=setTimeout(()=>no(new Error('timeout')),15000);t.addEventListener(ev,()=>{clearTimeout(x);ok()},{once:true});t.addEventListener('error',()=>{clearTimeout(x);no(new Error('unreadable'))},{once:true})});
