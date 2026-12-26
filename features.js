@@ -415,11 +415,19 @@ function addQ(){
   },'go');
   button('Back',manage);
 }
-function delQ(){
-  load('Delete questions',async status=>{
-    const all=await cloud().questions();status.textContent=all.length?'Tap a question to delete it.':'You have not added any.';
-    [...new Set(all.map(q=>q.subject))].forEach(n=>button('Delete ALL in '+n,async()=>{if(confirm('Delete every question in '+n+'?')){for(const q of all.filter(q=>q.subject===n))await cloud().delQuestion(q.id);await refreshBank();delQ()}}));
-    all.forEach(q=>button(q.subject+': '+q.r[0],async()=>{if(confirm('Delete this question?')){await cloud().delQuestion(q.id);await refreshBank();delQ()}}));
+function delQ(subject){
+  load(typeof subject==='string'?'Delete: '+subject:'Delete questions',async status=>{
+    const all=await cloud().questions();
+    if(typeof subject!=='string'){
+      status.textContent=all.length?'Choose a subject.':'You have not added any.';
+      [...new Set(all.map(q=>q.subject))].forEach(n=>button(`${n} (${all.filter(q=>q.subject===n).length})`,()=>delQ(n)));
+      return;
+    }
+    const mine=all.filter(q=>q.subject===subject);
+    status.textContent='Tap a question to delete it.';
+    const drop=async(ids,msg)=>{if(confirm(msg)){await cloud().delQuestions(ids);await refreshBank();delQ(subject)}};
+    button('Delete ALL in '+subject,()=>drop(mine.map(q=>q.id),'Delete every saved question in '+subject+'?'));
+    mine.forEach(q=>button(q.r[0]+'  ✓ '+q.r[1],()=>drop([q.id],'Delete this question?')));
   });
 }
 function showReports(){
@@ -495,6 +503,16 @@ window.bzPlans=()=>{
   button('Back to chat',close);
 };
 
+// Ask the AI for a batch of new questions and save them for everyone
+async function makePack(name,style,k){
+  const have=bank()[name]||[],seen=new Set(have.map(r=>r[0]));
+  const t=await ai(`Write ${k} original multiple choice questions on ${name} in the style of Nigeria's ${style} exam. Only include facts you are sure of. Do not copy real past questions. Do not repeat these: ${shuffle(have).slice(0,60).map(r=>r[0].slice(0,50)).join('; ')}. Reply with only a JSON array. Each item is an array of 7 strings: question, correct option, wrong option, wrong option, wrong option, short explanation, topic.`);
+  const found=t.match(/\[[\s\S]*\]/);
+  if(!found)throw new Error(t.slice(0,200));
+  const list=JSON.parse(found[0]).filter(r=>Array.isArray(r)&&r.length===7).map(r=>r.map(String)).filter(r=>new Set(r.slice(1,5)).size===4&&!seen.has(r[0])&&seen.add(r[0]));
+  if(list.length)await cloud().addPack(name,list);
+  return list;
+}
 // ---------- Free CBT, invites, owner's custom space ----------
 function freeUntil(){return window.bzSite?.freeCbtUntil||'2027-03-31'}
 async function invite(){
@@ -532,19 +550,31 @@ function custom(){
   const exam=select('Exam style',['JAMB','WAEC','NECO','WAEC GCE','NECO GCE']);
   const status=el('p','');
   const make=button('Make 40 questions',async()=>{
-    const name=sub.value,have=bank()[name]||[],seen=new Set(have.map(r=>r[0]));
-    make.disabled=true;status.textContent='Writing 40 '+name+' questions. Keep this page open...';
+    make.disabled=fill.disabled=true;status.textContent='Writing 40 '+sub.value+' questions. Keep this page open...';
     try{
-      const t=await ai(`Write 40 original multiple choice questions on ${name} in the style of Nigeria's ${exam.value} exam. Do not copy real past questions. Do not repeat these: ${shuffle(have).slice(0,60).map(r=>r[0].slice(0,50)).join('; ')}. Reply with only a JSON array. Each item is an array of 7 strings: question, correct option, wrong option, wrong option, wrong option, short explanation, topic.`);
-      const found=t.match(/\[[\s\S]*\]/);
-      if(!found)throw new Error(t.slice(0,200));
-      const list=JSON.parse(found[0]).filter(r=>Array.isArray(r)&&r.length===7).map(r=>r.map(String)).filter(r=>new Set(r.slice(1,5)).size===4&&!seen.has(r[0])&&seen.add(r[0]));
-      let n=0;for(const r of list){await cloud().addQuestion(name,r);status.textContent=`Saving ${++n} of ${list.length}...`}
-      await refreshBank();
-      status.textContent=`Saved ${n} new ${name} questions. Total for ${name}: ${(bank()[name]||[]).length}.`;
+      const list=await makePack(sub.value,exam.value,40);await refreshBank();
+      status.textContent=`Saved ${list.length} new ${sub.value} questions. Total for ${sub.value}: ${(bank()[sub.value]||[]).length}.`;
       list.forEach((r,i)=>status.append(el('div',`\n${i+1}. ${r[0]}\nAnswer: ${r[1]}`)));
     }catch(e){status.textContent='Stopped: '+(e.code||e.message)}
-    make.disabled=false;
+    make.disabled=fill.disabled=false;
+  },'go');
+  const fill=button('Fill every subject to 100',async()=>{
+    make.disabled=fill.disabled=true;let added=0;
+    try{
+      await refreshBank();
+      for(const [i,name] of SUBJECTS.entries()){
+        for(let tries=0;tries<4&&(bank()[name]||[]).length<100;tries++){
+          const have=(bank()[name]||[]).length;
+          status.textContent=`Subject ${i+1} of ${SUBJECTS.length}: ${name} has ${have}. Writing more... (${added} added). Keep this page open.`;
+          const list=await makePack(name,exam.value,Math.min(40,100-have));added+=list.length;
+          await refreshBank();
+          if(!panel.contains(status))return;
+        }
+      }
+      const short=SUBJECTS.filter(n=>(bank()[n]||[]).length<100).length;
+      status.textContent=`Done. ${added} questions added. ${short?short+' subjects are still under 100; tap again.':'Every subject has 100 or more.'}`;
+    }catch(e){status.textContent=`Stopped after adding ${added} questions: ${e.code||e.message}. They are saved. Tap the button again later to continue.`}
+    make.disabled=fill.disabled=false;
   },'go');
   panel.append(status);
   panel.append(el('h3','Questions and documents'));

@@ -13,9 +13,20 @@ if(invited&&/^[A-Za-z0-9]{10,128}$/.test(invited))try{localStorage.setItem('bzRe
 
 window.bzCloud={
   isOwner,
-  questions:()=>list(collection(db,'questions')),
+  async questions(){
+    return (await list(collection(db,'questions'))).flatMap(d=>d.pack?JSON.parse(d.pack).map((r,i)=>({id:d.id+'#'+i,subject:d.subject,r})):[d]);
+  },
+  addPack:(subject,rows)=>addDoc(collection(db,'questions'),{subject,pack:JSON.stringify(rows)}),
   addQuestion:(subject,r)=>addDoc(collection(db,'questions'),{subject,r}),
-  delQuestion:id=>deleteDoc(doc(db,'questions',id)),
+  // delete several questions at once; ids of packed questions look like doc#number
+  async delQuestions(ids){
+    const by={};ids.forEach(id=>{const [d,i]=id.split('#');(by[d]=by[d]||[]).push(i===undefined?-1:+i)});
+    for(const [d,drop] of Object.entries(by)){
+      const ref=doc(db,'questions',d),data=(await getDoc(ref)).data();
+      const rest=data?.pack?JSON.parse(data.pack).filter((r,i)=>!drop.includes(i)):[];
+      if(rest.length)await setDoc(ref,{subject:data.subject,pack:JSON.stringify(rest)});else await deleteDoc(ref);
+    }
+  },
   report:(text,note)=>addDoc(collection(db,'reports'),{uid:auth.currentUser.uid,text:text.slice(0,3000),note:note.slice(0,500),at:Date.now()}),
   reports:()=>list(query(collection(db,'reports'),limit(100))),
   delReport:id=>deleteDoc(doc(db,'reports',id)),
