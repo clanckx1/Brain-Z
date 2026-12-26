@@ -224,32 +224,90 @@ function run(qs,subject,exam,minutes){
 }
 
 // ---------- Textbooks: one chapter per message, save as PDF ----------
+const getJSON=async url=>{const r=await fetch(url,{signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error(r.status);return r.json()};
+const enc=encodeURIComponent;
+window.bzLookup=async q=>{
+  q=q.slice(0,200);
+  const [w,d]=await Promise.allSettled([
+    getJSON(`https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${enc(q)}&gsrlimit=2&prop=extracts&exintro=1&explaintext=1&exlimit=2&format=json&origin=*`),
+    getJSON(`https://api.duckduckgo.com/?q=${enc(q)}&format=json&no_html=1&skip_disambig=1`)]);
+  const out=[];
+  if(d.status==='fulfilled'&&d.value.AbstractText)out.push({from:'DuckDuckGo',title:d.value.Heading||q,text:d.value.AbstractText.slice(0,700)});
+  if(w.status==='fulfilled')Object.values(w.value.query?.pages||{}).sort((a,b)=>a.index-b.index).forEach(p=>{if(p.extract)out.push({from:'Wikipedia',title:p.title,text:p.extract.slice(0,700)})});
+  return out;
+};
+function saveText(name,text){
+  const a=el('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+  a.download=(name.replace(/[^\p{L}\p{N} ]+/gu,'').trim()||'textbook')+'.txt';document.body.append(a);a.click();a.remove();
+}
 function textbook(){
   open('Create a textbook');
+  button('Find free textbooks',findBooks,'go');
+  const saved=store.get('bzBook_'+uid,null);
+  if(saved)button('Open my last book: '+saved.name,()=>writeBook(saved));
   const topic=field('Subject or topic','');
   const level=field('Class or level','SS2');
-  const count=select('Number of chapters (one message each)',['1','2','3','4','5']);
-  const go=button('Write it',async()=>{
+  const count=select('Number of chapters',['1','2','3','5','10','15','20','30']);count.value='3';
+  const long=select('Chapter length',['Normal (1 message per chapter)','Long (3 messages per chapter)']);
+  button('Write it',()=>{
     if(!topic.value.trim())return alert('Type a subject first.');
-    const name=topic.value.trim(),cls=level.value,total=+count.value,done=[];
-    open(name+' ('+cls+')');
-    const status=el('p','Writing chapter 1...');panel.append(status);
-    button('Back to chat',close);
-    for(let n=1;n<=total;n++){
-      status.textContent=`Writing chapter ${n} of ${total}...`;
+    writeBook({name:topic.value.trim(),cls:level.value,total:+count.value,parts:long.selectedIndex?3:1,text:[],heads:[]});
+  },'go');
+  panel.append(el('p','The AI writes one part at a time. Keep this page open. Free users have 10 messages a day, and you can continue the same book later.'));
+  button('Back to chat',close);
+}
+function writeBook(book){
+  const full=book.total*book.parts;
+  open(book.name+' ('+book.cls+')');
+  const status=el('p','');panel.append(status);
+  button('Back to chat',close);
+  const body=el('div');status.before(body);book.text.forEach(t=>body.append(el('p',t)));
+  const resume=button('Continue writing',run_,'go');
+  button('Save as PDF',()=>window.print());
+  button('Download as text file',()=>saveText(book.name,`${book.name} (${book.cls})\n\n${book.text.join('\n\n')}`));
+  async function run_(){
+    resume.style.display='none';
+    while(book.text.length<full){
+      const i=book.text.length,n=Math.floor(i/book.parts)+1,part=i%book.parts+1;
+      status.textContent=`Writing chapter ${n} of ${book.total}${book.parts>1?`, part ${part} of ${book.parts}`:''}...`;
+      const what=book.parts===1?'Start with the chapter title, explain clearly with examples, and end with 5 review questions and answers.':
+        ['Write only the first part: the chapter title, introduction and main ideas, in detail.','Write only the middle part: deeper explanation with many worked examples. Do not repeat the introduction.','Write only the last part: applications, a summary, and 10 review questions with answers.'][part-1];
       try{
-        const t=await ai(`Write chapter ${n} of ${total} of a textbook on "${name}" for ${cls}. ${done.length?'Earlier chapters: '+done.join('; ')+'. Do not repeat them.':''} Start with the chapter title, explain clearly with examples, and end with 5 review questions and answers. Plain text only.`);
+        const t=await ai(`Write chapter ${n} of ${book.total} of a textbook on "${book.name}" for ${book.cls}. ${book.heads.length?'Earlier chapters: '+book.heads.join('; ')+'. Do not repeat them. ':''}${part>1?'This chapter so far ends with: '+book.text[i-1].slice(-600)+' ':''}${what} Plain text only.`);
         if(!panel.contains(status))return;
-        if(/^(You have used|Please log in)/.test(t)){status.textContent=t;return}
-        done.push(t.split('\n')[0].slice(0,80));
-        status.before(el('p',t));
-      }catch(e){status.textContent='Stopped: '+e.message;return}
+        if(/^(You have used|Please log in|This account)/.test(t)){status.textContent=t;resume.style.display='';return}
+        book.text.push(t);if(part===1)book.heads.push(t.split('\n')[0].slice(0,80));
+        body.append(el('p',t));store.set('bzBook_'+uid,book);
+      }catch(e){status.textContent='Stopped: '+e.message;resume.style.display='';return}
     }
     status.textContent='Finished. Check it for mistakes before using it.';
-    button('Save as PDF',()=>window.print(),'go');
+  }
+  if(book.text.length>=full){resume.style.display='none';status.textContent='Finished. Check it for mistakes before using it.'}
+  else if(book.text.length)status.textContent=`${book.text.length} of ${full} parts written.`;
+  else run_();
+}
+function findBooks(){
+  open('Find free textbooks');
+  const q=field('Book title or subject','');
+  const out=el('div');
+  const go=button('Search',async()=>{
+    const term=q.value.trim();if(!term)return alert('Type a title or subject.');
+    go.disabled=true;out.replaceChildren(el('p','Searching... this can take some seconds.'));
+    const res=await Promise.allSettled([
+      getJSON(`https://openlibrary.org/search.json?q=${enc(term)}&has_fulltext=true&limit=20&fields=title,author_name,ebook_access,ia`).then(j=>j.docs.filter(d=>d.ebook_access==='public'&&d.ia?.length).slice(0,8).map(d=>({title:d.title,by:d.author_name?.[0],links:[['Open and download',`https://archive.org/details/${enc(d.ia[0])}`]]}))),
+      getJSON(`https://gutendex.com/books/?search=${enc(term)}`).then(j=>j.results.slice(0,8).map(x=>({title:x.title,by:x.authors?.[0]?.name,links:[['Download EPUB',x.formats['application/epub+zip']],['Read online',x.formats['text/html']]].filter(l=>l[1])}))),
+      getJSON(`https://en.wikibooks.org/w/api.php?action=query&list=search&srsearch=${enc(term)}&srlimit=8&format=json&origin=*`).then(j=>j.query.search.map(x=>({title:x.title,by:'Wikibooks',links:[['Read online','https://en.wikibooks.org/wiki/'+enc(x.title.replace(/ /g,'_'))]]})))]);
+    go.disabled=false;out.replaceChildren();
+    const found=res.flatMap(r=>r.status==='fulfilled'?r.value:[]);
+    if(!found.length)out.append(el('p',res.every(r=>r.status==='rejected')?'Search failed. Check your network and try again.':'No free book found. Try a shorter word.'));
+    found.forEach(f=>{
+      const p=el('p',f.title+(f.by?' — '+f.by:'')+'\n');
+      f.links.forEach(([label,href])=>{const a=el('a',label);a.href=href;a.target='_blank';a.rel='noopener';a.style.marginRight='18px';p.append(a)});
+      out.append(p);
+    });
   },'go');
-  panel.append(el('p','Long books (hundreds of pages) are not available yet.'));
-  button('Back to chat',close);
+  panel.append(el('p','Only free, legal books. Many are old, and most new school textbooks are not free.'),out);
+  button('Back',textbook);
 }
 
 // ---------- Tools row, voice, read aloud, text size, saved chat ----------

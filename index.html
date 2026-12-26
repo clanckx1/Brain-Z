@@ -179,12 +179,14 @@ window.askAI=async(text,file,opts={})=>{
   let used={d:today,n:0};
   try{const v=JSON.parse(localStorage.getItem(key));if(v&&v.d===today)used=v}catch(e){}
   if(free&&used.n>=LIMIT)return 'You have used your 10 free messages for today. Please come back tomorrow.';
-  let last;
+  let last,refs=[];
+  if(window.bzSearch&&!opts.alone&&!file)refs=await window.bzLookup?.(text).catch(()=>[])||[];
+  const ask=refs.length?text+'\n\n(Reference notes, use only if relevant: '+refs.map(x=>x.from+', '+x.title+': '+x.text).join(' | ')+')':text;
   for(const name of MODELS){
     try{
       const useSearch=window.bzSearch&&!opts.alone;
       const model=getGenerativeModel(ai,{model:name,...(useSearch?{tools:[{googleSearch:{}}]}:{}),systemInstruction:'You are Brain Z, a helpful study and general assistant. Answer clearly in plain text without Markdown symbols. The app has its own CBT practice and textbook buttons below the chat. Web search works when the user turns it on. Image or video creation and payments are not available yet.'});
-      const r=await model.startChat({history:opts.alone?[]:chatLog.slice(-10)}).sendMessage(file?[{text},await toPart(file)]:text);
+      const r=await model.startChat({history:opts.alone?[]:chatLog.slice(-10)}).sendMessage(file?[{text},await toPart(file)]:ask);
       let answer=r.response.text();
       const g=r.response.candidates?.[0]?.groundingMetadata;
       if(useSearch&&g){
@@ -192,10 +194,15 @@ window.askAI=async(text,file,opts={})=>{
         const src=(g.groundingChunks||[]).map(c=>c.web?.title).filter(Boolean);
         if(src.length)answer+='\n\nSources: '+[...new Set(src)].join(', ');
       }
+      if(refs.length)answer+='\n\nAlso checked: '+refs.map(x=>x.from+' ('+x.title+')').join(', ');
       if(!opts.alone)chatLog.push({role:'user',parts:[{text}]},{role:'model',parts:[{text:answer}]});
       if(free){used.n++;try{localStorage.setItem(key,JSON.stringify(used))}catch(e){}}
       return answer;
     }catch(e){last=e}
+  }
+  if(!opts.alone&&!file){
+    if(!refs.length)refs=await window.bzLookup?.(text).catch(()=>[])||[];
+    if(refs.length)return 'The AI is not available now. This is a backup result, so it may not fully answer you:\n\n'+refs.map(x=>x.from+' — '+x.title+'\n'+x.text).join('\n\n');
   }
   throw last;
 };
