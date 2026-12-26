@@ -26,6 +26,22 @@ service cloud.firestore {
         && request.resource.data.note.size() <= 500;
       allow read, delete: if owner();
     }
+    // owner's settings: notice, AI instructions, free CBT date, payment details
+    match /config/{id} {
+      allow read: if signedIn();
+      allow write: if owner();
+    }
+    // invites: written once, only by a brand-new account
+    match /referrals/{id} {
+      allow create: if signedIn() && request.auth.uid == id
+        && request.resource.data.keys().hasOnly(['by','at'])
+        && request.resource.data.by is string
+        && request.resource.data.by != request.auth.uid
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.by))
+        && request.time.toMillis() - get(/databases/$(database)/documents/users/$(id)).data.created < 600000;
+      allow read: if owner() || (signedIn() && resource.data.by == request.auth.uid);
+      allow delete: if owner();
+    }
     match /scores/{id} {
       allow read: if signedIn();
       allow create, update: if signedIn()

@@ -25,9 +25,9 @@ function close(){clearInterval(timer);panel.style.display='none'}
 function button(text,fn,cls){const b=el('button',text,cls);b.type='button';b.onclick=fn;panel.append(b);return b}
 function select(label,options){panel.append(el('label',label));const s=el('select');options.forEach(o=>s.append(el('option',o)));panel.append(s);return s}
 function field(label,value,type){panel.append(el('label',label));const i=el('input');i.type=type||'text';i.value=value||'';panel.append(i);return i}
-async function ai(prompt){
+async function ai(prompt,cbtCall){
   if(!window.askAI)throw new Error('AI is still loading. Try again.');
-  return window.askAI(prompt,null,{alone:true});
+  return window.askAI(prompt,null,{alone:true,cbt:!!cbtCall});
 }
 
 // ---------- CBT (original practice questions, not past questions) ----------
@@ -111,12 +111,12 @@ async function collect(name,style,n,fresh,say){
   const key='bzAI_'+style+'_'+name,own=bank()[name]||[];
   let pool=fresh?[]:shuffle(own.concat(store.get(key,[]))),tries=0;
   // English always carries some literature questions (1 in 5)
-  const lit=name==='English'?shuffle((window.BZ_BANK||{})['Literature in English']||[]).slice(0,Math.round(n/5)):[];
+  const lit=name==='English'?shuffle((style==='JAMB'?window.BZ_NOVEL:(window.BZ_BANK||{})['Literature in English'])||[]).slice(0,Math.round(n/5)):[];
   n-=lit.length;
   const seen=new Set();pool=pool.filter(r=>!seen.has(r[0])&&seen.add(r[0]));
   while(pool.length<n&&tries++<5){
     say(`${name}: ${pool.length} of ${n} questions ready. Writing more...`);
-    const t=await ai(`Write ${Math.min(40,n-pool.length)} original multiple choice questions on ${name} in the style of Nigeria's ${style} exam. Do not copy real past questions. Do not repeat these: ${pool.slice(-40).map(r=>r[0].slice(0,50)).join('; ')}. Reply with only a JSON array. Each item is an array of 7 strings: question, correct option, wrong option, wrong option, wrong option, short explanation, topic.`);
+    const t=await ai(`Write ${Math.min(40,n-pool.length)} original multiple choice questions on ${name} in the style of Nigeria's ${style} exam. Do not copy real past questions. Do not repeat these: ${pool.slice(-40).map(r=>r[0].slice(0,50)).join('; ')}. Reply with only a JSON array. Each item is an array of 7 strings: question, correct option, wrong option, wrong option, wrong option, short explanation, topic.`,true);
     const found=t.match(/\[[\s\S]*\]/);
     if(!found)throw new Error(t.slice(0,200));
     const list=JSON.parse(found[0]).filter(r=>Array.isArray(r)&&r.length===7).map(r=>r.map(String)).filter(r=>!seen.has(r[0])&&seen.add(r[0]));
@@ -129,6 +129,7 @@ function cbt(){
   button('Result history',()=>history_('Practice'));
   button('Weekly leaderboard',leaders);
   panel.append(el('p','Practice questions, not official WAEC, NECO or JAMB past questions.'));
+  if(new Date().toLocaleDateString('en-CA')<=freeUntil())panel.append(el('p','🎉 CBT is free until '+freeUntil()+'. It does not use your daily messages.'));
   const style=select('Exam',['JAMB','WAEC','NECO','WAEC GCE','NECO GCE']);
   const how=select('How many subjects',['1 subject','4 subjects (English + 3)']);
   const box=el('div');panel.append(box);box.style.cssText='display:flex;flex-direction:column';
@@ -337,6 +338,7 @@ tool('About me',()=>{
   if(t===null)return;
   try{localStorage.setItem(k,t.trim().slice(0,600));alert('Saved.')}catch(e){alert('Could not save on this browser.')}
 });
+tool('👥 Invite friends',invite);
 tool('Text size',()=>{const n=(store.get('bzSize',0)+1)%3;store.set('bzSize',n);size()});
 const sizer=el('style');document.head.append(sizer);
 function size(){sizer.textContent=`.msg,#panel p{font-size:${[16,19,22][store.get('bzSize',0)]}px}`}
@@ -361,7 +363,7 @@ function manage(){
   if(!cloud()?.isOwner())return alert('Owner only.');
   document.getElementById('login').classList.remove('show');
   open('Manage Brain Z');
-  button('Add CBT questions',addQ,'go');button('Delete questions',delQ);button('Reports',showReports);button('Users',showUsers);button('Back to chat',close);
+  button('Custom space',custom,'go');button('Add CBT questions',addQ,'go');button('Delete questions',delQ);button('Reports',showReports);button('Users',showUsers);button('Back to chat',close);
 }
 async function load(title,fn){
   open(title);const status=el('p','Loading...');panel.append(status);button('Back',manage);
@@ -391,6 +393,7 @@ function addQ(){
 function delQ(){
   load('Delete questions',async status=>{
     const all=await cloud().questions();status.textContent=all.length?'Tap a question to delete it.':'You have not added any.';
+    [...new Set(all.map(q=>q.subject))].forEach(n=>button('Delete ALL in '+n,async()=>{if(confirm('Delete every question in '+n+'?')){for(const q of all.filter(q=>q.subject===n))await cloud().delQuestion(q.id);await refreshBank();delQ()}}));
     all.forEach(q=>button(q.subject+': '+q.r[0],async()=>{if(confirm('Delete this question?')){await cloud().delQuestion(q.id);await refreshBank();delQ()}}));
   });
 }
@@ -460,9 +463,53 @@ window.bzPlans=()=>{
    ['Pro — $6.99 a month',['Everything in Standard','Help building apps, websites and AI, with code']],
    ['Ultra — $14.99 a month',['Everything in Pro','Super Answer (coming later)']]].forEach(([name,list])=>{
     panel.append(el('h3',name),el('p',list.map(x=>'• '+x).join('\n')));
-    if(!name.startsWith('Free'))button('Subscribe',()=>alert('Payments are not ready yet. Please check back soon.'),'go');
+    if(!name.startsWith('Free'))button('Subscribe',()=>{const pay=window.bzSite?.pay;
+      alert(pay?pay+'\n\nAfter paying, send your proof and your Brain Z email. Your plan is turned on after it is checked.':'Payments are not ready yet. Please check back soon.')},'go');
   });
   panel.append(el('p','Prices are proposed. CBT plans will come separately. Google also has its own usage limits.'));
   button('Back to chat',close);
 };
+
+// ---------- Free CBT, invites, owner's custom space ----------
+function freeUntil(){return window.bzSite?.freeCbtUntil||'2027-03-31'}
+async function invite(){
+  open('Invite friends');
+  const link=location.origin+location.pathname+'?ref='+uid;
+  panel.append(el('p','Each friend who creates a new account with your link gives you 5 extra messages (up to 20 friends).'),el('p',link));
+  button('Share my link',async()=>{
+    try{if(navigator.share)await navigator.share({title:'Brain Z',text:'Study with Brain Z',url:link});else{await navigator.clipboard.writeText(link);alert('Link copied.')}}
+    catch(e){if(e.name!=='AbortError')prompt('Copy your link',link)}
+  },'go');
+  const status=el('p','Counting your friends...');panel.append(status);button('Back to chat',close);
+  try{const n=(await cloud().myReferrals()).length;window.bzBonus=n*5;
+    let spent=0;try{spent=+localStorage.getItem('bzBonusUsed_'+uid)||0}catch(e){}
+    status.textContent=`Friends joined: ${n}. Extra messages left: ${Math.max(0,n*5-spent)}.`;
+  }catch(e){status.textContent='Invites are not ready yet.'}
+}
+function area(label,value,rows){
+  panel.append(el('label',label));const a=el('textarea');a.rows=rows;a.value=value||'';
+  a.style.cssText='padding:12px;border-radius:14px;background:var(--card);color:var(--text);border:1px solid var(--line)';panel.append(a);return a;
+}
+function custom(){
+  if(!cloud()?.isOwner())return alert('Owner only.');
+  open('Custom space');
+  const site=window.bzSite||{};
+  const note=area('Notice shown to everyone (leave empty for none)',site.announce,2);
+  const rules=area('Extra instructions for Brain Z AI',site.aiRules,4);
+  const until=field('CBT is free until',freeUntil(),'date');
+  const pay=area('Payment details shown when someone taps Subscribe (bank, account name and number, how to send proof)',site.pay,4);
+  button('Save',async()=>{
+    try{await cloud().saveSite({announce:note.value.trim().slice(0,500),aiRules:rules.value.trim().slice(0,1500),freeCbtUntil:until.value||'2027-03-31',pay:pay.value.trim().slice(0,600)});alert('Saved.')}
+    catch(e){alert('Could not save. Publish the new database rules first. ('+(e.code||e.message)+')')}
+  },'go');
+  panel.append(el('h3','Questions and documents'));
+  button('Add questions, a new CBT subject, or read a document',addQ);button('Delete old questions or literature',delQ);
+  panel.append(el('h3','Code test space'),el('p','Paste HTML code and run it. Only you see it, and it cannot change Brain Z.'));
+  const code=area('Code','',6);
+  const frame=el('iframe');frame.sandbox='allow-scripts';frame.style.cssText='min-height:260px;background:#fff;border:1px solid var(--line);border-radius:14px';
+  button('Run code',()=>{frame.srcdoc=code.value});panel.append(frame);
+  button('Back',manage);
+}
+const banner=el('div');banner.style.cssText='display:none;padding:8px 14px;background:var(--accent);color:#fff;font-size:14px;white-space:pre-wrap';chat.before(banner);
+addEventListener('bzsite',()=>{const t=window.bzSite?.announce||'';banner.textContent=t;banner.style.display=t?'block':'none'});
 })();
