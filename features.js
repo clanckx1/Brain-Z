@@ -65,7 +65,10 @@ const cloud=()=>window.bzCloud;
 const week=()=>{const d=new Date();d.setDate(d.getDate()-(d.getDay()+6)%7);return d.toLocaleDateString('en-CA')};
 async function refreshBank(){
   if(!cloud())return;
-  try{store.set('bzExtra',(await cloud().questions()).map(q=>({s:q.subject,r:q.r})))}catch(e){console.warn(e.code||e)}
+  // students download the shared bank once a day, to save free database reads
+  const today=new Date().toLocaleDateString('en-CA');
+  if(!cloud().isOwner()&&store.get('bzExtraDay','')===today)return;
+  try{store.set('bzExtra',(await cloud().questions()).map(q=>({s:q.subject,r:q.r})));store.set('bzExtraDay',today)}catch(e){console.warn(e.code||e)}
 }
 const bank=()=>{const all={};for(const k in BANK)all[k]=BANK[k].slice();store.get('bzExtra',[]).forEach(q=>(all[q.s]=all[q.s]||[]).push(q.r));return all};
 addEventListener('bzprofile',refreshBank);
@@ -502,6 +505,26 @@ function custom(){
     try{await cloud().saveSite({announce:note.value.trim().slice(0,500),aiRules:rules.value.trim().slice(0,1500),freeCbtUntil:until.value||'2027-03-31',pay:pay.value.trim().slice(0,600)});alert('Saved.')}
     catch(e){alert('Could not save. Publish the new database rules first. ('+(e.code||e.message)+')')}
   },'go');
+  panel.append(el('h3','Make questions for all students'),el('p','The AI writes them once and they are saved for everyone. Check them, because AI can be wrong.'));
+  const sub=subjectSelect('Subject','Physics');
+  const exam=select('Exam style',['JAMB','WAEC','NECO','WAEC GCE','NECO GCE']);
+  const status=el('p','');
+  const make=button('Make 40 questions',async()=>{
+    const name=sub.value,have=bank()[name]||[],seen=new Set(have.map(r=>r[0]));
+    make.disabled=true;status.textContent='Writing 40 '+name+' questions. Keep this page open...';
+    try{
+      const t=await ai(`Write 40 original multiple choice questions on ${name} in the style of Nigeria's ${exam.value} exam. Do not copy real past questions. Do not repeat these: ${shuffle(have).slice(0,60).map(r=>r[0].slice(0,50)).join('; ')}. Reply with only a JSON array. Each item is an array of 7 strings: question, correct option, wrong option, wrong option, wrong option, short explanation, topic.`);
+      const found=t.match(/\[[\s\S]*\]/);
+      if(!found)throw new Error(t.slice(0,200));
+      const list=JSON.parse(found[0]).filter(r=>Array.isArray(r)&&r.length===7).map(r=>r.map(String)).filter(r=>new Set(r.slice(1,5)).size===4&&!seen.has(r[0])&&seen.add(r[0]));
+      let n=0;for(const r of list){await cloud().addQuestion(name,r);status.textContent=`Saving ${++n} of ${list.length}...`}
+      await refreshBank();
+      status.textContent=`Saved ${n} new ${name} questions. Total for ${name}: ${(bank()[name]||[]).length}.`;
+      list.forEach((r,i)=>status.append(el('div',`\n${i+1}. ${r[0]}\nAnswer: ${r[1]}`)));
+    }catch(e){status.textContent='Stopped: '+(e.code||e.message)}
+    make.disabled=false;
+  },'go');
+  panel.append(status);
   panel.append(el('h3','Questions and documents'));
   button('Add questions, a new CBT subject, or read a document',addQ);button('Delete old questions or literature',delQ);
   panel.append(el('h3','Code test space'),el('p','Paste HTML code and run it. Only you see it, and it cannot change Brain Z.'));

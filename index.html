@@ -213,7 +213,7 @@ window.askAI=async(text,file,opts={})=>{
     try{
       const useSearch=window.bzSearch&&!opts.alone;
       const model=getGenerativeModel(ai,{model:name,...(useSearch?{tools:[{googleSearch:{}}]}:{}),systemInstruction:rules});
-      const past=opts.alone?[]:chatLog.slice(-10).map(m=>fileParts.length?{role:m.role,parts:m.parts.filter(p=>p.text)}:m);
+      const past=opts.alone?[]:chatLog.slice(-6).map(m=>fileParts.length?{role:m.role,parts:m.parts.filter(p=>p.text)}:m);
       const r=await model.startChat({history:past}).sendMessage(fileParts.length?[{text:ask},...fileParts]:ask);
       let answer=r.response.text();
       const g=r.response.candidates?.[0]?.groundingMetadata;
