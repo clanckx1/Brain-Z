@@ -110,6 +110,9 @@ function subjectSelect(label,value,skip){
 async function collect(name,style,n,fresh,say){
   const key='bzAI_'+style+'_'+name,own=bank()[name]||[];
   let pool=fresh?[]:shuffle(own.concat(store.get(key,[]))),tries=0;
+  // English always carries some literature questions (1 in 5)
+  const lit=name==='English'?shuffle((window.BZ_BANK||{})['Literature in English']||[]).slice(0,Math.round(n/5)):[];
+  n-=lit.length;
   const seen=new Set();pool=pool.filter(r=>!seen.has(r[0])&&seen.add(r[0]));
   while(pool.length<n&&tries++<5){
     say(`${name}: ${pool.length} of ${n} questions ready. Writing more...`);
@@ -119,7 +122,7 @@ async function collect(name,style,n,fresh,say){
     const list=JSON.parse(found[0]).filter(r=>Array.isArray(r)&&r.length===7).map(r=>r.map(String)).filter(r=>!seen.has(r[0])&&seen.add(r[0]));
     pool=pool.concat(list);store.set(key,store.get(key,[]).concat(list).slice(-200));
   }
-  return pool.slice(0,n);
+  return shuffle(pool.slice(0,n).concat(lit));
 }
 function cbt(){
   open('CBT Practice');
