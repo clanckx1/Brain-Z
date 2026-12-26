@@ -182,3 +182,14 @@ window.BZ_NOVEL=window.BZ_NOVEL.concat([["At which part of the hospital did Uncl
 ["In the other ending of the story, what did the new contractor offer?","Double pay to move two blocks","A new house","A job abroad","Gym lessons","Agbara was too tired to take it.","Novel"],
 ["Why did Ara first leave the second job for Agbara?","Out of kindness, so he could earn something","He was too weak","He disliked the contractor","He had to travel","Agbara still could not do it at once.","Novel"],
 ["The lesson of the block story is that opportunity favours those who","prepare for the future today","wait for tomorrow","are the strongest","work only at the last moment","Preparation should not be postponed.","Novel"]]);
+// Wounds to Wings, cover and contents pages
+window.BZ_NOVEL=window.BZ_NOVEL.concat([["What is the title of the JAMB novel written by Samuel Adekoya?","Wounds to Wings","Wings to Wounds","Through the Tides","The Written Words","The title is on the cover.","Novel"],
+["Who is the author of Wounds to Wings?","Samuel Adekoya","Chinua Achebe","Wole Soyinka","Napoleon Hill","His name is on the cover.","Novel"],
+["How many chapters are listed in the contents of Wounds to Wings?","Eleven","Nine","Ten","Twelve","The contents page lists 11 chapters.","Novel"],
+["What is the title of Chapter 1?","Reality Check","Fragility","Collision","Gratitude","Chapter 1 is Reality Check.","Novel"],
+["What is the title of Chapter 2?","Fragility","Reality Check","The Verdict","Collision","Chapter 2 is Fragility.","Novel"],
+["'Through the Tides' is the title of which chapter?","Chapter 3","Chapter 2","Chapter 5","Chapter 7","See the contents page.","Novel"],
+["What is the title of Chapter 4?","Reasons and Reality","Through the Milestone","The Cost of Freedom","The Written Words","See the contents page.","Novel"],
+["'The Verdict' is the title of which chapter?","Chapter 7","Chapter 6","Chapter 8","Chapter 10","See the contents page.","Novel"],
+["Which chapter is titled 'The Cost of Freedom'?","Chapter 10","Chapter 9","Chapter 11","Chapter 4","See the contents page.","Novel"],
+["What is the title of the last chapter?","Collision","Gratitude","The Verdict","The Cost of Freedom","Chapter 11 is Collision.","Novel"]]);
