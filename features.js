@@ -357,6 +357,12 @@ tool('🎨 Create image',async()=>{
     a.href=url;a.download='brainz-image.png';a.style.display='block';m.prepend(img,a);chat.scrollTop=chat.scrollHeight;
   }catch(e){console.error(e);wait.remove();add('I could not make that picture: '+String(e.message||e).slice(0,200))}
 });
+let installer=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e});
+if(!matchMedia('(display-mode: standalone)').matches)tool('📲 Install app',async()=>{
+  if(installer){installer.prompt();await installer.userChoice;installer=null;return}
+  alert('Open Brain Z in Chrome, tap the ⋮ menu, then tap "Add to Home screen" or "Install app".');
+});
 tool('👥 Invite friends',invite);
 tool('Text size',()=>{const n=(store.get('bzSize',0)+1)%3;store.set('bzSize',n);size()});
 const sizer=el('style');document.head.append(sizer);
