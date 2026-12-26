@@ -317,6 +317,7 @@ const tool=(t,fn)=>{const b=el('button',t);b.type='button';b.onclick=fn;tools.ap
 document.querySelectorAll('nav button').forEach(b=>{
   if(b.textContent==='Practise CBT')b.onclick=cbt;
   if(b.textContent==='Create a textbook')b.onclick=textbook;
+  if(b.textContent==='See plans')b.onclick=()=>window.bzPlans();
 });
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 tool('🎤 Speak',()=>{
@@ -325,6 +326,12 @@ tool('🎤 Speak',()=>{
   r.onresult=e=>{box.value=e.results[0][0].transcript;box.focus()};
   r.onerror=e=>alert('Voice did not work: '+e.error);
   r.start();
+});
+tool('About me',()=>{
+  const k='bzAbout_'+uid;let old='';try{old=localStorage.getItem(k)||''}catch(e){}
+  const t=prompt('Tell Brain Z about you (name, school, course, level). Saved on this phone only.',old);
+  if(t===null)return;
+  try{localStorage.setItem(k,t.trim().slice(0,600));alert('Saved.')}catch(e){alert('Could not save on this browser.')}
 });
 tool('Text size',()=>{const n=(store.get('bzSize',0)+1)%3;store.set('bzSize',n);size()});
 const sizer=el('style');document.head.append(sizer);
@@ -411,7 +418,7 @@ addEventListener('bzprofile',()=>{
 
 const textOf=m=>[...m.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('');
 function speakButton(m){
-  if(m.classList.contains('me')||m.querySelector('.say')||textOf(m)==='Typing...'||!window.speechSynthesis)return;
+  if(m.classList.contains('me')||m.querySelector('.say')||textOf(m)==='Thinking...'||!window.speechSynthesis)return;
   const b=el('button','🔊 Listen','say');b.type='button';
   b.onclick=()=>{if(speechSynthesis.speaking)return speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(textOf(m)))};
   m.append(b);
@@ -424,7 +431,7 @@ function speakButton(m){
 let ready=false;
 function save(){
   if(!ready||!uid)return;
-  const list=[...chat.children].slice(1).filter(m=>textOf(m)!=='Typing...').map(m=>[textOf(m),m.classList.contains('me')?1:0,m.querySelector('.time')?.textContent||'']);
+  const list=[...chat.children].slice(1).filter(m=>textOf(m)!=='Thinking...').map(m=>[textOf(m),m.classList.contains('me')?1:0,m.querySelector('.time')?.textContent||'']);
   store.set('bzChat_'+uid,list.slice(-60));
 }
 new MutationObserver(()=>{[...chat.children].forEach(speakButton);save()}).observe(chat,{childList:true});
@@ -441,4 +448,17 @@ addEventListener('bzuser',e=>{
 });
 refreshBank();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(e=>console.warn(e));
+// ---------- Plans ----------
+window.bzPlans=()=>{
+  open('Plans');
+  [['Free — $0',['10 messages a day','Chat, photos, videos and PDF questions','CBT practice and textbooks (uses messages)']],
+   ['Standard — $2.99 a month',['No 10-message limit','Everything in Free']],
+   ['Pro — $6.99 a month',['Everything in Standard','Help building apps, websites and AI, with code']],
+   ['Ultra — $14.99 a month',['Everything in Pro','Super Answer (coming later)']]].forEach(([name,list])=>{
+    panel.append(el('h3',name),el('p',list.map(x=>'• '+x).join('\n')));
+    if(!name.startsWith('Free'))button('Subscribe',()=>alert('Payments are not ready yet. Please check back soon.'),'go');
+  });
+  panel.append(el('p','Prices are proposed. CBT plans will come separately. Google also has its own usage limits.'));
+  button('Back to chat',close);
+};
 })();
