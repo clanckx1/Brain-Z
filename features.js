@@ -341,6 +341,22 @@ tool('About me',()=>{
   if(t===null)return;
   try{localStorage.setItem(k,t.trim().slice(0,600));alert('Saved.')}catch(e){alert('Could not save on this browser.')}
 });
+tool('🎨 Create image',async()=>{
+  const what=(prompt('Describe the picture you want')||'').trim();
+  if(!what)return;
+  add('Create image: '+what,true);
+  const wait=add('Thinking...'),spin=document.createElement('span');spin.className='spin';wait.prepend(spin);
+  try{
+    const r=await window.bzImage(what);wait.remove();
+    if(!r.url)return add(r.note||'I could not make that picture. Try again.');
+    const img=new Image();img.alt=what;img.src=r.url;
+    await img.decode();
+    let url=r.url;
+    if(!r.real){const c=document.createElement('canvas');c.width=c.height=800;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,800,800);g.drawImage(img,0,0,800,800);url=c.toDataURL('image/png');img.src=url}
+    const m=add(r.real?'Here is your picture.':'Here is a simple drawing. Real photo-style images are not switched on yet.'),a=el('a','⬇ Download');
+    a.href=url;a.download='brainz-image.png';a.style.display='block';m.prepend(img,a);chat.scrollTop=chat.scrollHeight;
+  }catch(e){console.error(e);wait.remove();add('I could not make that picture: '+String(e.message||e).slice(0,200))}
+});
 tool('👥 Invite friends',invite);
 tool('Text size',()=>{const n=(store.get('bzSize',0)+1)%3;store.set('bzSize',n);size()});
 const sizer=el('style');document.head.append(sizer);

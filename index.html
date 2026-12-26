@@ -159,7 +159,7 @@ add("Hello, I'm Brain 🧠 Z. What would you like to learn today?");
 <script src="features.js"></script>
 <script type="module">
 import {initializeAppCheck,ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check.js";
-import {getAI,getGenerativeModel,GoogleAIBackend} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-ai.js";
+import {getAI,getGenerativeModel,GoogleAIBackend,ResponseModality} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-ai.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {getAuth,sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,signInWithEmailAndPassword,updatePassword,onAuthStateChanged,signOut,createUserWithEmailAndPassword,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 const fb=initializeApp({
@@ -241,6 +241,26 @@ window.askAI=async(text,file,opts={})=>{
   throw last;
 };
 const OWNER='brainzcompany12@gmail.com';
+// Pictures: real image AI for owner/Pro/Ultra (needs the Blaze plan), otherwise a free drawing
+window.bzImage=async what=>{
+  const u=auth.currentUser;
+  if(!u)return {note:'Please log in first.'};
+  if(window.bzProfile?.blocked)return {note:'This account has been blocked.'};
+  if(window.bzIsOwner()||['pro','ultra'].includes(window.bzProfile?.plan)){
+    for(const name of ['gemini-nano-banana-2.1','gemini-nano-banana-3']){
+      try{
+        const model=getGenerativeModel(ai,{model:name,generationConfig:{responseModalities:[ResponseModality.TEXT,ResponseModality.IMAGE]}});
+        const part=(await model.generateContent(what)).response.inlineDataParts()?.[0];
+        if(part)return {url:`data:${part.inlineData.mimeType};base64,${part.inlineData.data}`,real:true};
+      }catch(e){console.warn(name,e.message)}
+    }
+  }
+  const t=await window.askAI('Draw this as one SVG image: '+what+'. Use viewBox="0 0 800 800", clear shapes, good colours and readable text. No scripts and no external links. Reply with only the SVG code.',null,{alone:true});
+  const svg=t.match(/<svg[\s\S]*<\/svg>/i)?.[0];
+  if(!svg)return {note:t.slice(0,300)};
+  const full=svg.replace(/<svg(?![^>]*xmlns=)/,'<svg xmlns="http://www.w3.org/2000/svg"').replace(/<svg/,'<svg width="800" height="800"');
+  return {url:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(full)};
+};
 window.bzIsOwner=()=>{const u=auth.currentUser;return !!u&&u.email===OWNER&&u.emailVerified};
 const $=id=>document.getElementById(id);
 const say=t=>$('note').textContent=t;
