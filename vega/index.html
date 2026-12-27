@@ -23,7 +23,6 @@ button.on,button.go{background:var(--accent);color:#fff}
 input,select,textarea{font:inherit;font-size:16px;width:100%;min-width:0;padding:11px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
 #form{display:flex;gap:8px;padding:10px 12px;background:var(--card);border-top:1px solid var(--line)}
 #form button{flex:none}
-#picked{padding:6px 14px;font-size:13px;color:var(--accent)}
 .screen{position:fixed;inset:0;background:var(--bg);overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
 .col{display:flex;flex-direction:column;gap:12px}.screen{z-index:5}#teach,#prog{z-index:6}
 .screen[hidden],[hidden]{display:none!important}
@@ -40,12 +39,9 @@ small{opacity:.7}
 <header><h1>⭐ Vega</h1><div><button id="install">Install</button> <button id="mode">Dark</button></div></header>
 <main id="chat" aria-live="polite"></main>
 <nav>
-<button id="bVoice">🔈 Voice off</button><button id="bBook">📘 Textbook</button><button id="bWeb">🌐 Web search</button><button id="bMic">🎤 Speak</button>
+<button id="bVoice">🔈 Voice off</button><button id="bBook">📘 Textbook</button><button id="bMic">🎤 Speak</button><button id="bClear">🗑 Clear chat</button>
 </nav>
-<div id="picked" hidden></div>
 <div id="form">
-<button id="attach" type="button" aria-label="Add photo or PDF">📎</button>
-<input id="file" type="file" accept="image/*,video/*,application/pdf" hidden>
 <input id="box" placeholder="Ask about engineering or medicine" autocomplete="off" aria-label="Message">
 <button id="send" type="button" class="go">Send</button>
 </div>
@@ -82,8 +78,6 @@ small{opacity:.7}
 <h3>Team places (3)</h3><div id="team"></div>
 <p id="onote" aria-live="polite"></p>
 </div>
-<label>Gemini API key (optional, this phone only)<input id="key" type="password" placeholder="Leave empty to use Brain Z connection"></label>
-<button id="saveKey">Save key</button>
 <p id="knote" aria-live="polite"></p>
 <button id="logout" type="button">Log out of admin</button>
 </div>
@@ -95,7 +89,7 @@ small{opacity:.7}
 <label>Topic<select id="topic"></select></label>
 <input id="newTopic" placeholder="New topic or course code"><button id="addTopic">+ Add my own topic</button>
 <textarea id="lesson" rows="9" placeholder="Type or paste your lesson here"></textarea>
-<label>Or add a text file, PDF or photo of notes (under 14 MB)<input id="lfile" type="file" accept="image/*,application/pdf,.txt,.md"></label>
+<label>Or add a text file or a PDF with typed text (not photos or scans)<input id="lfile" type="file" accept="application/pdf,.txt,.md"></label>
 <button id="save" class="go">Teach this</button>
 <p id="tnote" aria-live="polite"></p>
 <h3>Lessons on this topic</h3><div id="lessons"></div>
@@ -161,7 +155,7 @@ const SYLLABUS={
 };
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let custom=read('vegaTopics',[]),lessons=[],web=false,picked=null,keyValue=read('vegaKey',''),history_=[],mySlot='',ready;
+let custom=read('vegaTopics',[]),lessons=[],mySlot='',ready;
 const topics=(l,d)=>[...new Set([...SYLLABUS[l][d].split('|'),...[...custom,...lessons].filter(c=>c.l===l&&c.d===d).map(c=>c.t)])];
 const words=s=>(s.trim().match(/\S+/g)||[]).length;
 
@@ -170,19 +164,22 @@ async function loadLessons(){
   const {store:fs,db}=await firebase();
   const snap=await fs.getDocs(fs.collection(db,'vegaLessons'));
   lessons=snap.docs.map(d=>({...d.data(),id:d.id}));
+  keep();
 }
 async function addLesson(x){
   if(lessons.some(y=>y.l===x.l&&y.d===x.d&&y.t===x.t&&y.text===x.text))return false;
   if(x.text.length>200000)throw new Error('That lesson is too long. Teach it in parts.');
   const {store:fs,db}=await firebase(),data={l:x.l,d:x.d,t:x.t,text:x.text,by:mySlot,at:Date.now()};
   const ref=await fs.addDoc(fs.collection(db,'vegaLessons'),data);
-  lessons.push({...data,id:ref.id});return true;
+  lessons.push({...data,id:ref.id});keep();return true;
 }
+// a copy on the phone, so Vega still answers without network
+const keep=()=>write('vegaCopy',lessons);
 const removeLesson=async id=>{const {store:fs,db}=await firebase();await fs.deleteDoc(fs.doc(db,'vegaLessons',id))};
 
-function add(text,me){
+function add(text,me,when){
   const d=document.createElement('div');d.className='msg'+(me?' me':'');d.textContent=text;
-  const t=document.createElement('span');t.className='time';t.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  const t=document.createElement('span');t.className='time';t.textContent=when||new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   d.append(t);
   if(!me&&text!=='Thinking...'){tool(d,'🔊 Read',()=>speak(text));tool(d,'⏹ Stop',hush)}
   $('chat').append(d);$('chat').scrollTop=$('chat').scrollHeight;return d;
@@ -198,85 +195,102 @@ function speak(text){
   // short pieces, because Chrome stops in the middle of long ones
   (text.replace(/[*#_`]/g,'').match(/[^.!?\n]{1,200}[.!?]?/g)||[]).forEach(p=>{if(p.trim()){const u=new SpeechSynthesisUtterance(p);u.lang='en-GB';speechSynthesis.speak(u)}});
 }
-// ---- AI: a Gemini key if you saved one, otherwise the Brain Z Firebase project ----
-const MODELS=['gemini-3.5-flash-lite','gemini-3.1-flash-lite'];
-const toPart=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok({inlineData:{mimeType:f.type,data:r.result.split(',')[1]}});r.onerror=()=>no(new Error('Could not read the file.'));r.readAsDataURL(f)});
+// ---- Firebase is only for keeping lessons and admin login. No outside AI is used. ----
 let fire=null;
 async function firebase(){
   if(fire)return fire;
   const u='https://www.gstatic.com/firebasejs/13.5.1/firebase-';
-  const [app,check,ai,auth,store]=await Promise.all(['app','app-check','ai','auth','firestore'].map(n=>import(u+n+'.js')));
+  const [app,check,auth,store]=await Promise.all(['app','app-check','auth','firestore'].map(n=>import(u+n+'.js')));
   if(fire)return fire;
   // a separate app name, so logging in here does not change the Brain Z login
   const fb=app.getApps().find(a=>a.name==='vega')||app.initializeApp({apiKey:"AIzaSyAx1s2Hjk1qGuFjWYtsw507-1A9AbgtS4U",authDomain:"brainz-8aa79.firebaseapp.com",projectId:"brainz-8aa79",appId:"1:251966037418:web:48619edc6e76e180eddfd3"},'vega');
   check.initializeAppCheck(fb,{provider:new check.ReCaptchaEnterpriseProvider('6LcQK1AuAAAAANn1Pba7nJY8E6pswGWzRTvFuWnA'),isTokenAutoRefreshEnabled:true});
-  return fire={ai,service:ai.getAI(fb,{backend:new ai.GoogleAIBackend()}),auth,who:auth.getAuth(fb),store,db:store.getFirestore(fb)};
+  return fire={auth,who:auth.getAuth(fb),store,db:store.getFirestore(fb)};
 }
 let loading=null;
 const start=()=>loading||(loading=firebase().catch(e=>{loading=null;throw e}));
-async function ask(parts,system,past=[],search=false){
-  const key=keyValue,contents=[...past,{role:'user',parts}],tools=search?[{googleSearch:{}}]:undefined;
-  let last;
-  for(const name of MODELS)try{
-    if(key){
-      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${name}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents,tools,systemInstruction:{parts:[{text:system}]}})});
-      const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);
-      const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!t)throw new Error('Empty answer.');return t;
-    }
-    const {ai,service}=await firebase();
-    const model=ai.getGenerativeModel(service,{model:name,tools,systemInstruction:system});
-    return (await model.generateContent({contents})).response.text();
-  }catch(e){last=e}
-  throw new Error('I could not reach the AI. In a file preview it cannot connect, so open Vega in Chrome from your web link. '+String(last?.message||last).slice(0,200));
+
+const GREETINGS=[
+  [/^how (are|r) (you|u)( doing)?( today)?$|^how far$|^how is it going$/,"I'm doing well, thank you. How are you? Ask me about anything I have been taught."],
+  [/^(hi|hello|hey)( vega| there)?$/,'Hello! What would you like to learn?'],
+  [/^good (morning|afternoon|evening|day)( vega)?$/,m=>'Good '+m[1]+'! What would you like to learn?'],
+  [/^good night( vega)?$/,'Good night. Rest well.'],
+  [/^(i am|im|i'm) (fine|good|okay|ok|great)( thank(s| you))?$/,'Good to hear. What would you like to learn?'],
+  [/^(thanks|thank you)( so much| very much)?( vega)?$/,"You're welcome."],
+  [/^(bye|goodbye|see you)( vega)?$/,'Goodbye. See you soon.'],
+  [/^(who are you|what is your name|what's your name)$/,"I'm Vega, an engineering and medical assistant. I answer from the lessons my team teaches me."],
+  [/^what can you do$/,'I greet you, remember our chat on this phone and answer from the lessons my team has taught me.']
+];
+const SKIP='the and what how for are explain with about define meaning mean tell give you can does describe who why when where which that this from'.split(' ');
+const wordList=t=>t.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+function fromLessons(q){
+  const keys=[...new Set(wordList(q).filter(w=>w.length>1&&!SKIP.includes(w)&&!['is','an','of','in','on','to','me','do','it'].includes(w)).map(w=>w.length>4?w.replace(/s$/,''):w))];
+  if(!keys.length)return null;
+  let best=null;
+  for(const x of lessons){
+    const lines=x.text.split(/\n+|(?<=[.?!])\s+(?=\p{Lu})/u).map(l=>l.trim()).filter(Boolean);
+    const about=wordList(x.t);
+    lines.forEach((line,i)=>{
+      const have=wordList(line);
+      const hit=keys.filter(k=>have.some(w=>w.startsWith(k)));
+      if(!hit.length)return;
+      const all=keys.filter(k=>hit.includes(k)||about.some(w=>w.startsWith(k)));
+      if(all.length<Math.ceil(keys.length*0.6))return;
+      const score=all.length*10+hit.length*5+(keys.some(k=>have[0]?.startsWith(k))?4:0)-Math.min(line.length/500,2);
+      if(!best||score>best.score)best={score,x,lines,i};
+    });
+  }
+  if(!best)return null;
+  const {lines,i,x}=best,first=lines[i];
+  // a heading or a line ending with ":" brings the lines under it
+  const more=first.endsWith(':')||first===first.toUpperCase()?5:0;
+  return {text:lines.slice(i,i+1+more).join('\n'),topic:x.t};
 }
-function relevant(q){
-  const keys=[...new Set(q.toLowerCase().match(/[a-z0-9]{3,}/g)||[])].filter(k=>!['the','and','what','how','for','are','explain','with','about'].includes(k));
-  const chunks=[];
-  lessons.forEach(x=>{for(let i=0;i<x.text.length;i+=1300)chunks.push({x,text:x.text.slice(i,i+1500)})});
-  return chunks.map(c=>{const h=(c.x.t+' '+c.text).toLowerCase();return {...c,s:keys.filter(k=>h.includes(k)).length}}).filter(c=>c.s).sort((a,b)=>b.s-a.s).slice(0,6);
-}
-const RULES='You are Vega, a helpful study and general assistant for engineering, medical fields and anything else. Answer clearly in plain text without Markdown symbols. You may be given lessons the user taught you: prefer them and say when you used them. If a lesson seems wrong or unsafe, say so plainly and give the correct information. Never pretend a lesson covers something it does not. For health questions about a real person, advise seeing a qualified health worker.';
-async function answer(q,file){
+async function answer(q){
+  const plain=q.toLowerCase().replace(/[?!.,]+/g,' ').replace(/\s+/g,' ').trim();
+  for(const [re,say] of GREETINGS){const m=plain.match(re);if(m)return typeof say==='function'?say(m):say}
   await ready;
-  const found=relevant(q);
-  const notes=found.length?'\n\nLessons the user taught you:\n'+found.map(c=>'['+c.x.t+'] '+c.text).join('\n---\n'):'';
-  const parts=[{text:q+notes}];if(file)parts.push(await toPart(file));
-  const a=await ask(parts,RULES,history_.slice(-8),web);
-  history_.push({role:'user',parts:[{text:q}]},{role:'model',parts:[{text:a}]});
-  return a+(found.length?'\n\n📚 Checked your lessons: '+[...new Set(found.map(c=>c.x.t))].join(', '):'');
+  const found=fromLessons(q);
+  return found?found.text+'\n\n📚 From your lessons: '+found.topic:'I have not been taught that yet. Please ask my team to teach me.';
 }
-async function reply(job){
-  const wait=add('Thinking...');
-  try{
-    const a=await job();wait.remove();const m=add(a);
-    if(voice)speak(a);
-    return {m,a};
-  }catch(e){wait.remove();add('Sorry: '+e.message)}
+// the chat is remembered on this phone
+let chatLog=read('vegaChat',[]);
+function note(text,me){
+  const d=add(text,me);chatLog.push({text,me,at:d.querySelector('.time').textContent});
+  chatLog=chatLog.slice(-200);write('vegaChat',chatLog);return d;
+}
+async function reply(q){
+  const a=await answer(q),m=note(a);
+  if(voice)speak(a);
+  return {m,a};
 }
 function send(){
-  const q=$('box').value.trim()||(picked?'Explain this.':'');if(!q)return;
-  $('box').value='';const f=picked;picked=null;$('picked').hidden=true;
-  if(!f&&q.toLowerCase()==='open admin')return openLock();
-  add(q+(f?'\n📎 '+f.name:''),true);
+  const q=$('box').value.trim();if(!q)return;
+  $('box').value='';
+  if(q.toLowerCase()==='open admin')return openLock();
+  note(q,true);
   const book=q.match(/^textbook on\s+(.+)/i);
   if(book)return textbook(book[1]);
-  reply(()=>answer(q,f));
+  reply(q);
 }
 $('send').onclick=send;
 $('box').onkeydown=e=>{if(e.key==='Enter')send()};
-$('attach').onclick=()=>$('file').click();
-$('file').onchange=()=>{
-  const f=$('file').files[0];$('file').value='';if(!f)return;
-  if(f.size>14*1024*1024)return add('Choose a file under 14 MB.');
-  picked=f;$('picked').textContent='📎 '+f.name;$('picked').hidden=false;
-};
+// a textbook is every lesson on that topic, put together
 async function textbook(topic){
-  const r=await reply(()=>answer('Write a textbook on '+topic+' with numbered chapters, explanations, worked examples and review questions.'));
-  if(r)tool(r.m,'⬇ Download',()=>download(topic.replace(/[^\p{L}\p{N} ]/gu,'')+'.txt',r.a,'text/plain'));
+  await ready;
+  const t=topic.toLowerCase(),mine=lessons.filter(x=>x.t.toLowerCase().includes(t)||x.d.toLowerCase()===t);
+  if(!mine.length)return note('I have no lessons on '+topic+' yet.');
+  const text=mine.map((x,i)=>'CHAPTER '+(i+1)+': '+x.t+'\n\n'+x.text).join('\n\n');
+  const m=note(text.length>4000?text.slice(0,4000)+'…\n\nTap Download for the full book.':text);
+  tool(m,'⬇ Download',()=>download(topic.replace(/[^\p{L}\p{N} ]/gu,'')+'.txt',text,'text/plain'));
 }
 $('bBook').onclick=()=>{$('box').value='Textbook on ';$('box').focus()};
+let clearing=false;
+$('bClear').onclick=()=>{
+  if(!clearing){clearing=true;$('bClear').textContent='Tap again to clear';return setTimeout(()=>{clearing=false;$('bClear').textContent='🗑 Clear chat'},3000)}
+  chatLog=[];write('vegaChat',chatLog);$('chat').replaceChildren();clearing=false;$('bClear').textContent='🗑 Clear chat';
+};
 $('bVoice').onclick=()=>{voice=!voice;$('bVoice').textContent=voice?'🔊 Voice on':'🔈 Voice off';$('bVoice').classList.toggle('on',voice);if(!voice)hush()};
-$('bWeb').onclick=()=>{web=!web;$('bWeb').classList.toggle('on',web)};
 $('bMic').onclick=()=>{
   const S=window.SpeechRecognition||window.webkitSpeechRecognition;
   const no='Speak cannot work here. Open Vega in Chrome from your web link, or use the microphone on your keyboard.';
@@ -289,7 +303,6 @@ $('bMic').onclick=()=>{
   try{r.start();$('bMic').textContent='Listening...';$('bMic').classList.add('on')}catch(e){stop();add(no)}
 };
 $('mode').onclick=()=>{$('mode').textContent=document.body.classList.toggle('dark')?'Light':'Dark'};
-$('saveKey').onclick=()=>{keyValue=$('key').value.trim();write('vegaKey',keyValue);$('knote').textContent='Saved.'};
 
 // ---- Admin: the owner plus up to 3 team Gmails, checked by the database rules ----
 const OWNER='brainzcompany12@gmail.com',SLOTS=['1','2','3'];
@@ -333,7 +346,7 @@ async function join(){
 async function enter(me){
   $('pw').value='';$('opw').value='';$('lock').hidden=true;$('admin').hidden=false;
   $('who').textContent='Signed in as '+me;$('ownerOnly').hidden=me!==OWNER;
-  $('key').value=keyValue;$('knote').textContent='';$('onote').textContent='';
+  $('knote').textContent='';$('onote').textContent='';
   try{await loadLessons()}catch(e){$('knote').textContent=why(e)}
   if(me===OWNER)showTeam();
 }
@@ -397,6 +410,19 @@ $('install').onclick=async()=>{
 navigator.serviceWorker?.register('sw.js').catch(()=>{});
 
 // ---- Teaching ----
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf';
+async function readPdf(f){
+  if(!window.pdfjsLib)await new Promise((ok,no)=>{const e=document.createElement('script');e.src=PDFJS+'.min.js';e.onload=ok;e.onerror=()=>no(new Error('Could not load the PDF reader. Check your network.'));document.head.append(e)});
+  pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'.worker.min.js';
+  const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
+  let out='';
+  for(let n=1;n<=doc.numPages;n++){
+    const items=(await (await doc.getPage(n)).getTextContent()).items;
+    out+=items.map(x=>x.str+(x.hasEOL?'\n':'')).join('')+'\n';
+  }
+  if(!out.trim())throw new Error('This PDF has no typed text. It is probably a scan or photos.');
+  return out;
+}
 const fill=(el,list)=>el.replaceChildren(...list.map(v=>new Option(v,v)));
 const here=()=>({l:$('line').value,d:$('dept').value,t:$('topic').value});
 function showLessons(){
@@ -404,7 +430,7 @@ function showLessons(){
   $('lessons').replaceChildren(...mine.map(x=>{
     const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p'),b=document.createElement('button');
     d.className='big';s.textContent=x.text.slice(0,50)+'… ('+words(x.text)+' words)';p.textContent=x.text;p.style.whiteSpace='pre-wrap';
-    b.textContent='Forget this lesson';b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to forget';return}await removeLesson(x.id);lessons=lessons.filter(y=>y!==x);showLessons()};
+    b.textContent='Forget this lesson';b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to forget';return}await removeLesson(x.id);lessons=lessons.filter(y=>y!==x);keep();showLessons()};
     d.append(s,p,b);return d;
   }));
   if(!mine.length)$('lessons').textContent='Nothing yet.';
@@ -424,7 +450,7 @@ $('save').onclick=async()=>{
   try{
     if(f){
       if(f.size>14*1024*1024)throw new Error('Choose a file under 14 MB.');
-      const got=/\.(txt|md)$/i.test(f.name)?await f.text():await ask([{text:'Copy out all the study content in this file as plain text. Add nothing of your own.'},await toPart(f)],'You transcribe study notes exactly.');
+      const got=/\.(txt|md)$/i.test(f.name)?await f.text():await readPdf(f);
       text=(text+'\n'+got).trim();
     }
     const fresh=await addLesson({...h,text});
@@ -470,9 +496,11 @@ $('bTeach').onclick=()=>{$('tnote').textContent='';showLessons();$('teach').hidd
 $('bProg').onclick=()=>{progress();$('prog').hidden=false};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.screen').hidden=true);
 pickLine();
+lessons=read('vegaCopy',[]);
 ready=loadLessons().then(showLessons).catch(e=>console.warn(e.message));
 fromLink().catch(e=>console.warn(e.message));
-add("Hello, I'm Vega, your engineering and medical assistant. Ask me about any engineering or medical course, or anything else.");
+if(chatLog.length)chatLog.forEach(m=>add(m.text,m.me,m.at));
+else add("Hello, I'm Vega, your engineering and medical assistant. Ask me about what my team has taught me.");
 </script>
 </body>
 </html>
