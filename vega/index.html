@@ -164,12 +164,32 @@ const topics=(l,d)=>[...new Set([...SYLLABUS[l][d].split('|'),...[...custom,...l
 const words=s=>(s.trim().match(/\S+/g)||[]).length;
 
 // Lessons are online, so everyone who uses Vega gets what the team teaches
-async function loadLessons(){
-  const {store:fs,db}=await firebase();
-  const snap=await fs.getDocs(fs.collection(db,'vegaLessons'));
-  lessons=snap.docs.map(d=>({...d.data(),id:d.id}));
-  keep();
+// each phone or laptop keeps its own copy in IndexedDB, which holds far more than localStorage
+const done=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+let opened=null;
+const disk=()=>opened||(opened=new Promise((ok,no)=>{const r=indexedDB.open('vegaStore',1);r.onupgradeneeded=()=>r.result.createObjectStore('lessons',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}));
+async function onDisk(work){
+  try{const t=(await disk()).transaction('lessons','readwrite'),out=work(t.objectStore('lessons'));await new Promise((ok,no)=>{t.oncomplete=ok;t.onerror=t.onabort=()=>no(t.error)});return out?.result}
+  catch(e){console.warn('Could not save on this device:',e?.message)}
 }
+async function loadSaved(){
+  const saved=await onDisk(st=>st.getAll());
+  if(saved?.length)lessons=saved;
+}
+// download only new lessons; if the total does not match (something was deleted), download all again
+async function loadLessons(){
+  const {store:fs,db}=await firebase(),col=fs.collection(db,'vegaLessons');
+  const rows=snap=>snap.docs.map(d=>({...d.data(),id:d.id}));
+  if(lessons.length){
+    const newest=lessons.reduce((n,x)=>Math.max(n,x.at||0),0);
+    const fresh=rows(await fs.getDocs(fs.query(col,fs.where('at','>',newest))));
+    lessons=[...new Map([...lessons,...fresh].map(x=>[x.id,x])).values()];
+    if((await fs.getCountFromServer(col)).data().count===lessons.length){await onDisk(st=>{fresh.forEach(x=>st.put(x))});return}
+  }
+  const all=rows(await fs.getDocs(col));lessons=all;
+  await onDisk(st=>{st.clear();all.forEach(x=>st.put(x))});
+}
+
 // long books are saved in parts, cut at the end of a line or sentence
 function parts(text,max=150000){
   const out=[];
@@ -187,13 +207,11 @@ async function addLesson(x){
     if(lessons.some(y=>y.l===x.l&&y.d===x.d&&y.t===x.t&&y.text===text))continue;
     const data={l:x.l,d:x.d,t:x.t,text,by:mySlot,at:Date.now()};
     const ref=await fs.addDoc(fs.collection(db,'vegaLessons'),data);
-    lessons.push({...data,id:ref.id});added=true;keep();
+    lessons.push({...data,id:ref.id});added=true;await onDisk(st=>{st.put({...data,id:ref.id})});
   }
   return added;
 }
-// a copy on the phone, so Vega still answers without network
-const keep=()=>write('vegaCopy',lessons);
-const removeLesson=async id=>{const {store:fs,db}=await firebase();await fs.deleteDoc(fs.doc(db,'vegaLessons',id))};
+const removeLesson=async id=>{const {store:fs,db}=await firebase();await fs.deleteDoc(fs.doc(db,'vegaLessons',id));await onDisk(st=>{st.delete(id)})};
 
 function add(text,me,when){
   const d=document.createElement('div');d.className='msg'+(me?' me':'');d.textContent=text;
@@ -275,11 +293,16 @@ async function ask(parts,system,past=[],search=false){
   throw new Error(/429|quota/i.test(last?.message)?'The free AI limit is used up for now.':'The AI could not be reached.');
 }
 // the parts of the lessons closest to the question are sent with it
+const prepared=new WeakMap();
 function relevant(q){
   const keys=[...new Set(wordList(q).filter(k=>k.length>2&&!SKIP.includes(k)))];
   const chunks=[];
-  lessons.forEach(x=>{for(let i=0;i<x.text.length;i+=1300)chunks.push({x,text:x.text.slice(i,i+1500)})});
-  return chunks.map(c=>{const h=(c.x.t+' '+c.text).toLowerCase();return {...c,n:keys.filter(k=>h.includes(k)).length}}).filter(c=>c.n).sort((a,b)=>b.n-a.n).slice(0,6);
+  lessons.forEach(x=>{
+    let made=prepared.get(x);
+    if(!made){made=[];for(let i=0;i<x.text.length;i+=1300){const text=x.text.slice(i,i+1500);made.push({x,text,low:(x.t+' '+text).toLowerCase()})}prepared.set(x,made)}
+    for(const c of made)chunks.push(c);
+  });
+  return chunks.map(c=>({...c,n:keys.filter(k=>c.low.includes(k)).length})).filter(c=>c.n).sort((a,b)=>b.n-a.n).slice(0,6);
 }
 const RULES='You are Vega, an engineering and medical study assistant that also helps with anything else. Answer clearly in plain text without Markdown symbols. Do not introduce yourself unless asked. You may be given lessons the team taught you: prefer them. If a lesson seems wrong or unsafe, say so plainly and give the correct information. Never pretend a lesson covers something it does not. For health questions about a real person, advise seeing a qualified health worker.';
 async function answer(q,file,past=[]){
@@ -500,7 +523,7 @@ function showLessons(){
   $('lessons').replaceChildren(...mine.map(x=>{
     const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p'),b=document.createElement('button');
     d.className='big';s.textContent=x.text.slice(0,50)+'… ('+words(x.text)+' words)';p.textContent=x.text;p.style.whiteSpace='pre-wrap';
-    b.textContent='Forget this lesson';b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to forget';return}await removeLesson(x.id);lessons=lessons.filter(y=>y!==x);keep();showLessons()};
+    b.textContent='Forget this lesson';b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to forget';return}await removeLesson(x.id);lessons=lessons.filter(y=>y!==x);showLessons()};
     d.append(s,p,b);return d;
   }));
   if(!mine.length)$('lessons').textContent='Nothing yet.';
@@ -566,8 +589,9 @@ $('bTeach').onclick=()=>{$('tnote').textContent='';showLessons();$('teach').hidd
 $('bProg').onclick=()=>{progress();$('prog').hidden=false};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.screen').hidden=true);
 pickLine();
-lessons=read('vegaCopy',[]);
-ready=loadLessons().then(showLessons).catch(e=>console.warn(e.message));
+try{localStorage.removeItem('vegaCopy')}catch(e){}
+navigator.storage?.persist?.();
+ready=loadSaved().then(showLessons).then(loadLessons).then(showLessons).catch(e=>console.warn(e.message));
 fromLink().catch(e=>console.warn(e.message));
 if(chatLog.length)chatLog.forEach(m=>add(m.text,m.me,m.at));
 else add("Hello, I'm Vega, your engineering and medical assistant. Ask me about any engineering or medical course, or anything else.");
