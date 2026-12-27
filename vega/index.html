@@ -337,6 +337,7 @@ async function answer(q,file,past=[]){
     if(hits.length){parts[0]={text:q+notes+'\n\nOnline results (use only if relevant, and say which source you relied on):\n'+hits.map(h=>h.from+', '+h.title+': '+h.text).join('\n')};from='\n\n🌐 Looked up: '+names(hits)}
     try{a=await ask(parts,RULES,past,web)}
     catch(e){if(!web)throw e;a=await ask(parts,RULES,past)}
+    a=a.replace(/\n*[^\n]*Checked your lessons[^\n]*/gi,'').trim();
     return a+from;
   }catch(e){
     const own=!file&&fromLessons(q);
