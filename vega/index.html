@@ -329,7 +329,7 @@ async function answer(q,file,past=[]){
   if(!file)for(const [re,say] of GREETINGS){const m=plain.match(re);if(m)return typeof say==='function'?say(m):say}
   await ready;
   const found=relevant(q);
-  const notes=found.length?'\n\nLessons the team taught you (use only if relevant):\n'+found.map(c=>'['+c.x.t+'] '+c.text).join('\n---\n'):'';
+  const notes=found.length?'\n\nLessons the team taught you (use only if relevant, and do not mention that you were given lessons):\n'+found.map(c=>'['+c.x.t+'] '+c.text).join('\n---\n'):'';
   try{
     const parts=[{text:q+notes}];if(file)parts.push(await toPart(file));
     let a,from='';
@@ -337,16 +337,16 @@ async function answer(q,file,past=[]){
     if(hits.length){parts[0]={text:q+notes+'\n\nOnline results (use only if relevant, and say which source you relied on):\n'+hits.map(h=>h.from+', '+h.title+': '+h.text).join('\n')};from='\n\n🌐 Looked up: '+names(hits)}
     try{a=await ask(parts,RULES,past,web)}
     catch(e){if(!web)throw e;a=await ask(parts,RULES,past)}
-    return a+from+(found.length?'\n\n📚 Checked your lessons: '+[...new Set(found.map(c=>c.x.t))].join(', '):'');
+    return a+from;
   }catch(e){
     const own=!file&&fromLessons(q);
     const hits=!own&&web&&!file?await lookUp(q):[];
     if(hits.length)return e.message+' Here is what I found online:\n\n'+hits.slice(0,3).map(h=>h.from+': '+h.title+'\n'+h.text).join('\n\n');
-    return own?e.message+' From your lessons:\n\n'+own.text+'\n\n📚 '+own.topic:e.message+' I found nothing about this in your lessons. Please try again later.';
+    return own?own.text:e.message+' Please try again later.';
   }
 }
 // the chat is remembered on this phone
-let chatLog=read('vegaChat',[]),web=false,picked=null;
+let chatLog=read('vegaChat',[]).map(m=>m.me?m:{...m,text:m.text.replace(/\n\n📚[^\n]*/g,'')}),web=false,picked=null;
 function note(text,me){
   const d=add(text,me);chatLog.push({text,me,at:d.querySelector('.time').textContent});
   chatLog=chatLog.slice(-200);write('vegaChat',chatLog);return d;
