@@ -166,12 +166,26 @@ async function loadLessons(){
   lessons=snap.docs.map(d=>({...d.data(),id:d.id}));
   keep();
 }
+// long books are saved in parts, cut at the end of a line or sentence
+function parts(text,max=150000){
+  const out=[];
+  while(text.length>max){
+    let cut=Math.max(text.lastIndexOf('\n',max),text.lastIndexOf('. ',max)+1);
+    if(cut<max/2)cut=text.lastIndexOf(' ',max);
+    if(cut<max/2)cut=max;
+    out.push(text.slice(0,cut).trim());text=text.slice(cut).trim();
+  }
+  if(text)out.push(text);return out;
+}
 async function addLesson(x){
-  if(lessons.some(y=>y.l===x.l&&y.d===x.d&&y.t===x.t&&y.text===x.text))return false;
-  if(x.text.length>200000)throw new Error('That lesson is too long. Teach it in parts.');
-  const {store:fs,db}=await firebase(),data={l:x.l,d:x.d,t:x.t,text:x.text,by:mySlot,at:Date.now()};
-  const ref=await fs.addDoc(fs.collection(db,'vegaLessons'),data);
-  lessons.push({...data,id:ref.id});keep();return true;
+  const {store:fs,db}=await firebase();let added=false;
+  for(const text of parts(x.text)){
+    if(lessons.some(y=>y.l===x.l&&y.d===x.d&&y.t===x.t&&y.text===text))continue;
+    const data={l:x.l,d:x.d,t:x.t,text,by:mySlot,at:Date.now()};
+    const ref=await fs.addDoc(fs.collection(db,'vegaLessons'),data);
+    lessons.push({...data,id:ref.id});added=true;keep();
+  }
+  return added;
 }
 // a copy on the phone, so Vega still answers without network
 const keep=()=>write('vegaCopy',lessons);
