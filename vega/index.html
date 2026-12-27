@@ -74,7 +74,7 @@ small{opacity:.7}
 <p id="who"></p>
 <button id="bTeach" class="go">🎓 Teach Vega</button>
 <button id="bProg">📊 Progress and backup</button>
-<button id="bImport">📥 Import free medical articles</button>
+<button id="bImport">📥 Import free articles (all courses)</button>
 <p id="mnote" aria-live="polite"></p>
 <div id="ownerOnly" class="col big" hidden>
 <h3>Change team password</h3>
@@ -580,20 +580,20 @@ $('save').onclick=async()=>{
 
 // ---- Import free articles (Wikipedia, licence CC BY-SA: the source stays on every lesson) ----
 let importing=false;
-async function importMedical(){
+async function importArticles(){
   const btn=$('bImport'),say=t=>$('mnote').textContent=t;
   if(importing){importing=false;return say('Stopping...')}
   importing=true;btn.textContent='⏹ Stop import';
   const api='https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*';
-  const todo=Object.keys(SYLLABUS.Medical).flatMap(d=>SYLLABUS.Medical[d].split('|').map(t=>({d,t})));
+  const todo=['Medical','Engineering'].flatMap(l=>Object.keys(SYLLABUS[l]).flatMap(d=>SYLLABUS[l][d].split('|').map(t=>({l,d,t}))));
   let added=0,failed=0,n=0;
   try{
     await ready;await loadLessons();
-    for(const {d,t} of todo){
+    for(const {l,d,t} of todo){
       if(!importing)break;
       say('Topic '+(++n)+' of '+todo.length+': '+t+'. Articles added: '+added);
       try{
-        const found=(await getJson(api+'&list=search&srlimit=3&srsearch='+encodeURIComponent(t))).query.search;
+        const found=(await getJson(api+'&list=search&srlimit=3&srsearch='+encodeURIComponent(t+(l==='Engineering'?' engineering':' medicine')))).query.search;
         for(const {title} of found){
           if(!importing)break;
           const source='Source: Wikipedia, "'+title+'" (CC BY-SA 4.0) https://en.wikipedia.org/wiki/'+encodeURIComponent(title.replace(/ /g,'_'));
@@ -601,16 +601,16 @@ async function importMedical(){
           const page=Object.values((await getJson(api+'&prop=extracts&explaintext=1&titles='+encodeURIComponent(title))).query.pages)[0];
           const body=(page.extract||'').split(/\n== (?:See also|References|External links|Further reading|Notes) ==/)[0].slice(0,140000).trim();
           if(body.length<1500)continue;
-          if(await addLesson({l:'Medical',d,t,text:body+'\n\n'+source}))added++;
+          if(await addLesson({l,d,t,text:body+'\n\n'+source}))added++;
         }
         failed=0;
       }catch(e){if(/permission|quota|resource-exhausted/i.test(e.code||e.message))throw e;if(++failed>=5)throw e}
     }
     say((importing?'✅ Finished. ':'Stopped. ')+'Articles added: '+added+'. Tap again later to fill any gaps.');
   }catch(e){say('Import stopped after '+added+' articles: '+(e.message||e.code))}
-  importing=false;btn.textContent='📥 Import free medical articles';showLessons();
+  importing=false;btn.textContent='📥 Import free articles (all courses)';showLessons();
 }
-$('bImport').onclick=importMedical;
+$('bImport').onclick=importArticles;
 
 // ---- Progress ----
 const topicPct=(l,d,t)=>Math.min(100,lessons.filter(x=>x.l===l&&x.d===d&&x.t===t).reduce((n,x)=>n+words(x.text),0)/TARGET*100);
