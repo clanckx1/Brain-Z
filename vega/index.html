@@ -305,6 +305,14 @@ function relevant(q){
   return chunks.map(c=>({...c,n:keys.filter(k=>c.low.includes(k)).length})).filter(c=>c.n).sort((a,b)=>b.n-a.n).slice(0,6);
 }
 const RULES='You are Vega, an engineering and medical study assistant that also helps with anything else. Answer clearly in plain text without Markdown symbols. Do not introduce yourself unless asked. You may be given lessons the team taught you: prefer them. If a lesson seems wrong or unsafe, say so plainly and give the correct information. Never pretend a lesson covers something it does not. For health questions about a real person, advise seeing a qualified health worker.';
+// free backup search: Wikipedia needs no key
+async function wiki(q){
+  try{
+    const u='https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=3&prop=extracts&exintro=1&explaintext=1&exlimit=3&gsrsearch='+encodeURIComponent(q.slice(0,250));
+    const pages=Object.values((await (await fetch(u)).json()).query?.pages||{}).sort((a,b)=>a.index-b.index);
+    return pages.filter(x=>x.extract).map(x=>({title:x.title,text:x.extract.slice(0,700)}));
+  }catch(e){return []}
+}
 async function answer(q,file,past=[]){
   const plain=q.toLowerCase().replace(/[?!.,]+/g,' ').replace(/\s+/g,' ').trim();
   if(!file)for(const [re,say] of GREETINGS){const m=plain.match(re);if(m)return typeof say==='function'?say(m):say}
@@ -313,10 +321,19 @@ async function answer(q,file,past=[]){
   const notes=found.length?'\n\nLessons the team taught you (use only if relevant):\n'+found.map(c=>'['+c.x.t+'] '+c.text).join('\n---\n'):'';
   try{
     const parts=[{text:q+notes}];if(file)parts.push(await toPart(file));
-    const a=await ask(parts,RULES,past,web);
-    return a+(found.length?'\n\n📚 Checked your lessons: '+[...new Set(found.map(c=>c.x.t))].join(', '):'');
+    let a,from='';
+    try{a=await ask(parts,RULES,past,web);if(web)from='\n\n🌐 Web search was used.'}
+    catch(e){
+      if(!web)throw e;
+      const hits=await wiki(q);
+      if(hits.length){parts[0]={text:q+notes+'\n\nWikipedia results (use only if relevant):\n'+hits.map(h=>h.title+': '+h.text).join('\n')};from='\n\n🌐 From Wikipedia: '+hits.map(h=>h.title).join(', ')}
+      a=await ask(parts,RULES,past);
+    }
+    return a+from+(found.length?'\n\n📚 Checked your lessons: '+[...new Set(found.map(c=>c.x.t))].join(', '):'');
   }catch(e){
     const own=!file&&fromLessons(q);
+    const hits=!own&&web&&!file?await wiki(q):[];
+    if(hits.length)return e.message+' From Wikipedia:\n\n'+hits[0].title+': '+hits[0].text;
     return own?e.message+' From your lessons:\n\n'+own.text+'\n\n📚 '+own.topic:e.message+' I found nothing about this in your lessons. Please try again later.';
   }
 }
@@ -351,7 +368,7 @@ $('file').onchange=()=>{
   if(f.size>14*1024*1024)return add('Choose a file under 14 MB.');
   picked=f;$('picked').textContent='📎 '+f.name;$('picked').hidden=false;
 };
-$('bWeb').onclick=()=>{web=!web;$('bWeb').classList.toggle('on',web)};
+$('bWeb').onclick=()=>{web=!web;$('bWeb').textContent=web?'🌐 Web search on':'🌐 Web search';$('bWeb').classList.toggle('on',web);add(web?'Web search is on. Type your question and tap Send.':'Web search is off.')};
 $('send').onclick=send;
 $('box').onkeydown=e=>{if(e.key==='Enter')send()};
 // a textbook is every lesson on that topic, put together
