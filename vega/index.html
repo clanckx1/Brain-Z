@@ -98,21 +98,21 @@ small{opacity:.7}
 <div id="prog" class="screen" hidden>
 <div class="top"><h2>What Vega has been taught</h2><button data-close>Close</button></div>
 <div id="bars"></div>
-<p><small>A topic reaches 100% after 1,000 words of lessons. The % counts your lessons against this topic list. It does not check that they are correct or complete.</small></p>
+<p><small>A topic reaches 100% after 1,000,000 words of lessons, about five big textbooks. This is an estimate against this topic list, not all human knowledge. It does not check that lessons are correct.</small></p>
 <button id="exp">⬇ Back up my lessons</button>
 <label>Restore a backup<input id="imp" type="file" accept=".json,application/json"></label>
 <p id="inote"></p>
 </div>
 
 <script>
-const $=id=>document.getElementById(id),TARGET=1000;
+const $=id=>document.getElementById(id),TARGET=1000000; // words: about five big textbooks per topic
 const SYLLABUS={
 'Engineering':{
 'General Engineering':'Engineering Mathematics|Engineering Drawing|Applied Mechanics|Thermodynamics|Fluid Mechanics|Strength of Materials|Workshop Practice|Engineering Management and Ethics',
-'Civil':'Surveying|Structural Analysis|Reinforced Concrete Design|Steel and Timber Design|Geotechnics and Soil Mechanics|Highway and Transport|Hydraulics and Hydrology|Water Supply and Environmental|Construction Materials',
-'Electrical and Electronics':'Circuit Theory|Analogue Electronics|Digital Electronics|Electrical Machines|Power Systems|Control Systems|Signals and Communication',
-'Mechanical':'Theory of Machines|Machine Design|Heat Transfer|Manufacturing Processes|Refrigeration and Air Conditioning|Automobile Engineering',
-'Computer':'Programming|Data Structures and Algorithms|Computer Architecture|Operating Systems|Computer Networks|Embedded Systems|Software Engineering',
+'Civil':'Surveying|Structural Analysis|Reinforced Concrete Design|Steel and Timber Design|Geotechnics and Soil Mechanics|Highway and Transport|Hydraulics and Hydrology|Water Supply and Environmental|Construction Materials|Levelling|Traversing|Theodolite and Total Station|Contouring|Engineering Surveying and GIS|Theory of Structures|Prestressed Concrete|Concrete Technology|Timber Design|Masonry Structures|Foundation Engineering|Bridge Engineering|Earthquake Engineering|Pavement Design|Traffic Engineering|Railway Engineering|Airport Engineering|Harbour and Coastal Engineering|Tunnelling|Open Channel Flow|Irrigation Engineering|Dams and Reservoirs|Groundwater|Wastewater Treatment|Solid Waste Management|Engineering Geology|Quantity Surveying and Estimating|Construction Management|Building Construction|Civil Engineering Drawing|Numerical Methods|Professional Practice and Law',
+'Electrical and Electronics':'Circuit Theory|Analogue Electronics|Digital Electronics|Electrical Machines|Power Systems|Control Systems|Signals and Communication|Electromagnetic Fields|Power Electronics|Instrumentation and Measurement|High Voltage Engineering|Electrical Installation|Microprocessors|Telecommunication Principles',
+'Mechanical':'Theory of Machines|Machine Design|Heat Transfer|Manufacturing Processes|Refrigeration and Air Conditioning|Automobile Engineering|Engineering Thermodynamics|Fluid Machinery|Mechanics of Machines|Vibrations|Internal Combustion Engines|Power Plant Engineering|Engineering Materials|CAD and CAM',
+'Computer':'Programming|Data Structures and Algorithms|Computer Architecture|Operating Systems|Computer Networks|Embedded Systems|Software Engineering|Digital Logic Design|Discrete Mathematics|Compiler Design|Databases|Cybersecurity|Artificial Intelligence',
 'Mechatronics':'Sensors and Instrumentation|Actuators|Robotics|Industrial Automation|Microcontrollers',
 'Chemical':'Material and Energy Balances|Mass Transfer|Reaction Engineering|Process Control|Plant Design',
 'Agricultural and Bioresources':'Farm Power and Machinery|Irrigation and Drainage|Crop Processing and Storage|Farm Structures|Soil and Water Conservation',
@@ -463,7 +463,7 @@ $('save').onclick=async()=>{
 // ---- Progress ----
 const topicPct=(l,d,t)=>Math.min(100,lessons.filter(x=>x.l===l&&x.d===d&&x.t===t).reduce((n,x)=>n+words(x.text),0)/TARGET*100);
 const avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
-const fmt=n=>(n>0&&n<10?n.toFixed(1):Math.floor(n))+'%';
+const fmt=n=>(n>0&&n<10?n.toLocaleString('en',{maximumSignificantDigits:2,maximumFractionDigits:20}):Math.floor(n))+'%';
 function bar(name,n){
   const w=document.createElement('div'),r=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b'),p=document.createElement('progress');
   r.className='row';a.textContent=name;b.textContent=fmt(n);p.max=100;p.value=n;r.append(a,b);w.append(r,p);return w;
