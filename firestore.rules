@@ -53,5 +53,39 @@ service cloud.firestore {
         && request.resource.data.pct >= 0 && request.resource.data.pct <= 100;
       allow delete: if owner();
     }
+    // Vega: the owner sets a team password; 3 team Gmails may take a place with it
+    function vegaKey() { return get(/databases/$(database)/documents/vegaAdmin/secret).data.key; }
+    function vegaSlot(n) {
+      return exists(/databases/$(database)/documents/vegaSlots/$(n))
+        && get(/databases/$(database)/documents/vegaSlots/$(n)).data.email == request.auth.token.email
+        && get(/databases/$(database)/documents/vegaSlots/$(n)).data.key == vegaKey();
+    }
+    function vegaTeam() {
+      return owner() || (signedIn() && request.auth.token.email_verified == true
+        && (vegaSlot('1') || vegaSlot('2') || vegaSlot('3')));
+    }
+    match /vegaAdmin/{id} {
+      allow read, write: if owner();
+    }
+    match /vegaSlots/{n} {
+      allow get: if owner() || (signedIn() && (resource == null || resource.data.email == request.auth.token.email));
+      allow create, update: if signedIn() && request.auth.token.email_verified == true
+        && n in ['1','2','3']
+        && (resource == null || resource.data.email == request.auth.token.email)
+        && request.resource.data.keys().hasOnly(['email','key'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.key == vegaKey();
+      allow delete: if owner();
+    }
+    match /vegaCheck/{id} {
+      allow get: if vegaTeam();
+    }
+    match /vegaLessons/{id} {
+      allow read: if true;
+      allow create: if vegaTeam()
+        && request.resource.data.keys().hasOnly(['l','d','t','text','by','at'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 200000;
+      allow delete: if vegaTeam();
+    }
   }
 }
