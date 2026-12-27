@@ -1,7 +1,7 @@
 {
- "name": "JAMB CBT Practice",
- "short_name": "JAMB CBT",
- "description": "Free JAMB CBT practice",
+ "name": "Brain Z",
+ "short_name": "Brain Z",
+ "description": "Study assistant with CBT practice",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
