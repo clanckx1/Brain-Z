@@ -161,7 +161,7 @@ const SYLLABUS={
 };
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let custom=read('vegaTopics',[]),lessons=[],web=false,picked=null,keyValue=read('vegaKey',''),history_=[],mySlot='';
+let custom=read('vegaTopics',[]),lessons=[],web=false,picked=null,keyValue=read('vegaKey',''),history_=[],mySlot='',ready;
 const topics=(l,d)=>[...new Set([...SYLLABUS[l][d].split('|'),...[...custom,...lessons].filter(c=>c.l===l&&c.d===d).map(c=>c.t)])];
 const words=s=>(s.trim().match(/\S+/g)||[]).length;
 
@@ -237,6 +237,7 @@ function relevant(q){
 }
 const RULES='You are Vega, a helpful study and general assistant for engineering, medical fields and anything else. Answer clearly in plain text without Markdown symbols. You may be given lessons the user taught you: prefer them and say when you used them. If a lesson seems wrong or unsafe, say so plainly and give the correct information. Never pretend a lesson covers something it does not. For health questions about a real person, advise seeing a qualified health worker.';
 async function answer(q,file){
+  await ready;
   const found=relevant(q);
   const notes=found.length?'\n\nLessons the user taught you:\n'+found.map(c=>'['+c.x.t+'] '+c.text).join('\n---\n'):'';
   const parts=[{text:q+notes}];if(file)parts.push(await toPart(file));
@@ -469,7 +470,8 @@ $('bTeach').onclick=()=>{$('tnote').textContent='';showLessons();$('teach').hidd
 $('bProg').onclick=()=>{progress();$('prog').hidden=false};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.screen').hidden=true);
 pickLine();
-start().then(()=>Promise.all([fromLink(),loadLessons().then(showLessons)])).catch(e=>console.warn(e.message));
+ready=loadLessons().then(showLessons).catch(e=>console.warn(e.message));
+fromLink().catch(e=>console.warn(e.message));
 add("Hello, I'm Vega, your engineering and medical assistant. Ask me about any engineering or medical course, or anything else.");
 </script>
 </body>
