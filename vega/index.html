@@ -388,18 +388,24 @@ async function lookUp(q){
   return got.flatMap(x=>x.status==='fulfilled'?x.value:[]);
 }
 const names=hits=>hits.map(h=>h.from+' ('+h.title+')').join(', ');
+// is the question covered by the lessons? if not, Vega searches the free sources by itself
+function inNotes(q){
+  const keys=termsOf(q);if(!keys.length)return true;
+  return search(q).some(c=>{const hay=c.low+' '+c.title+' '+c.course.toLowerCase();return keys.filter(k=>hay.includes(k)).length>=Math.ceil(keys.length*.7)});
+}
 async function answer(q,file,past=[],info={}){
   const plain=q.toLowerCase().replace(/[?!.,]+/g,' ').replace(/\s+/g,' ').trim();
   if(!file)for(const [re,say] of GREETINGS){const m=plain.match(re);if(m)return typeof say==='function'?say(m):say}
   await ready;
   // a follow-up like "what causes it" is searched together with the question before
   const before=/\b(it|its|they|them|this|that)\b/i.test(q)?[...past].reverse().find(m=>m.role==='user'):null;
-  const found=search(before?before.parts[0].text+' '+q:q);
+  const full=before?before.parts[0].text+' '+q:q,found=search(full),missing=!file&&!inNotes(full);
+  let hits=[];
   const notes=found.length?'\n\nLessons the team taught you (use only if relevant, and do not mention that you were given lessons):\n'+found.map(c=>'['+c.x.t+'] '+c.text).join('\n---\n'):'';
   try{
     const parts=[{text:q+notes}];if(file)parts.push(await toPart(file));
     let a,from='';
-    const hits=web&&!file?await lookUp(q):[];
+    if(!file&&(web||missing))hits=await lookUp(full);
     if(hits.length){parts[0]={text:q+notes+'\n\nOnline results (use only if relevant, and say which source you relied on):\n'+hits.map(h=>h.from+', '+h.title+': '+h.text).join('\n')};from='\n\n🌐 Looked up: '+names(hits)}
     a=await ask(parts,RULES,past);
     a=a.replace(/\n*[^\n]*Checked your lessons[^\n]*/gi,'').trim();
@@ -407,9 +413,10 @@ async function answer(q,file,past=[],info={}){
     if(!file)info.key=(before?before.parts[0].text+' ':'')+q.replace(/\s+/g,' ');
     return a+from;
   }catch(e){
-    const own=!file&&fromLessons(before?before.parts[0].text+' '+q:q);
-    const hits=!own&&web&&!file?await lookUp(q):[];
-    if(hits.length)return e.message+' Here is what I found online:\n\n'+hits.slice(0,3).map(h=>h.from+': '+h.title+'\n'+h.text).join('\n\n');
+    const saved=!file&&savedAnswer(full);if(saved)return saved;
+    const own=!file&&fromLessons(full);
+    if(!file&&!hits.length&&!own&&web)hits=await lookUp(full);
+    if(hits.length&&(missing||!own))return e.message+' Here is what I found online:\n\n'+hits.slice(0,3).map(h=>h.from+': '+h.title+'\n'+h.text).join('\n\n');
     return own?own.text:e.message+' I found nothing on this in the lessons. Please try again later.';
   }
 }
