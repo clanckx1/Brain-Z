@@ -41,7 +41,7 @@ body:not(.team) .keep{display:none}
 <header><h1><img src="logo2-192.png" alt="">Vega</h1><div><button id="install">Install</button> <button id="mode">Dark</button></div></header>
 <main id="chat" aria-live="polite"></main>
 <nav>
-<button id="bVoice">🔈 Voice off</button><button id="bBook">📘 Textbook</button><button id="bWeb">🌐 Web search</button><button id="bMic">🎤 Speak</button><button id="bClear">🗑 Clear chat</button>
+<button id="bVoice">🔈 Voice off</button><button id="bBook">📘 Textbook</button><button id="bWeb">🌐 Web search</button><button id="bGoogle">🔎 Google</button><button id="bMic">🎤 Speak</button><button id="bClear">🗑 Clear chat</button>
 </nav>
 <div id="picked" hidden></div>
 <div id="form">
@@ -443,6 +443,12 @@ async function reply(q,file,past){
   if(voice)speak(a);
   return {m,a};
 }
+// plain Google search in the browser: no AI key and no API, for what is typed or the last question
+$('bGoogle').onclick=()=>{
+  const q=$('box').value.trim()||[...chatLog].reverse().find(m=>m.me)?.text.split('\n📎')[0];
+  if(!q)return add('Type a question first, then tap 🔎 Google.');
+  open('https://www.google.com/search?q='+encodeURIComponent(q),'_blank','noopener');
+};
 function send(){
   const q=$('box').value.trim()||(picked?'Explain this.':'');if(!q)return;
   $('box').value='';
