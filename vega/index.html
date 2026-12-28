@@ -227,11 +227,18 @@ function tool(box,label,fn){const b=document.createElement('button');b.type='but
 // ---- Voice and sharing ----
 let voice=false;
 const hush=()=>window.speechSynthesis?.cancel();
+// a voice stored on the phone starts much sooner than an online one
+let localVoice=null;
+function pickVoice(){
+  const mine=(window.speechSynthesis?.getVoices()||[]).filter(v=>v.localService&&/^en/i.test(v.lang));
+  localVoice=mine.find(v=>/en[-_](NG|GB)/i.test(v.lang))||mine[0]||null;
+}
+window.speechSynthesis?.addEventListener?.('voiceschanged',pickVoice);pickVoice();
 function speak(text){
   if(!window.speechSynthesis)return add('This browser cannot read aloud. Open Vega in Chrome from your web link.');
-  hush();
+  if(speechSynthesis.speaking||speechSynthesis.pending)hush();
   // short pieces, because Chrome stops in the middle of long ones
-  (text.replace(/[*#_`]/g,'').match(/[^.!?\n]{1,200}[.!?]?/g)||[]).forEach(p=>{if(p.trim()){const u=new SpeechSynthesisUtterance(p);u.lang='en-GB';speechSynthesis.speak(u)}});
+  (text.replace(/[*#_`]/g,'').match(/[^.!?\n]{1,120}[.!?]?/g)||[]).forEach(p=>{if(p.trim()){const u=new SpeechSynthesisUtterance(p);if(!localVoice)pickVoice();if(localVoice){u.voice=localVoice;u.lang=localVoice.lang}else u.lang='en-GB';speechSynthesis.speak(u)}});
 }
 // ---- Firebase is only for keeping lessons and admin login. The AI is Gemini on the free plan. ----
 let fire=null;
