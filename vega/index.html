@@ -4,14 +4,14 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vega</title>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#3b32b3">
-<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-192.png">
 <style>
 :root{--bg:#f5f6fc;--card:#fff;--text:#151a33;--main:#3b32b3;--accent:#0f766e;--line:#e3e5f2}
 body.dark{--bg:#0d1022;--card:#191d38;--text:#eef0ff;--main:#5b52d6;--accent:#14b8a6;--line:#2b3054}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);height:100vh;height:100dvh;display:flex;flex-direction:column}
 header{background:var(--main);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
-header h1{font-size:19px}header button{background:none;border:1px solid #fff8;color:#fff;border-radius:16px;padding:6px 12px}
+header h1{font-size:19px;display:flex;align-items:center;gap:10px}header h1 img{width:40px;height:40px;border-radius:50%}header button{background:none;border:1px solid #fff8;color:#fff;border-radius:16px;padding:6px 12px}
 #chat{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
 .msg{max-width:86%;padding:10px 13px;border-radius:16px;background:var(--card);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
 .me{align-self:flex-end;background:var(--main);color:#fff;border:0}
@@ -37,7 +37,7 @@ small{opacity:.7}
 </style>
 </head>
 <body>
-<header><h1>⭐ Vega</h1><div><button id="install">Install</button> <button id="mode">Dark</button></div></header>
+<header><h1><img src="logo-192.png" alt="">Vega</h1><div><button id="install">Install</button> <button id="mode">Dark</button></div></header>
 <main id="chat" aria-live="polite"></main>
 <nav>
 <button id="bVoice">🔈 Voice off</button><button id="bBook">📘 Textbook</button><button id="bWeb">🌐 Web search</button><button id="bMic">🎤 Speak</button><button id="bClear">🗑 Clear chat</button>
