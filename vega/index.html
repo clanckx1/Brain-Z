@@ -416,13 +416,14 @@ async function answer(q,file,past=[],info={}){
   try{
     const parts=[{text:q+notes}];if(file)parts.push(await toPart(file));
     let a,from='';
-    if(!file&&(web||missing))hits=await lookUp(full);
-    if(hits.length){parts[0]={text:q+notes+'\n\nOnline results (use only if relevant, and say which source you relied on):\n'+hits.map(h=>h.from+', '+h.title+': '+h.text).join('\n')};from='\n\n🌐 Looked up: '+names(hits)}
+    if(!file&&(web||missing)){info.searching?.();hits=await lookUp(full)}
+    if(hits.length){parts[0]={text:q+notes+'\n\nOnline results (use only if relevant, and say which source you relied on):\n'+hits.map(h=>h.from+', '+h.title+': '+h.text).join('\n')};from='🌐 Looked up: '+names(hits)}
     a=await ask(parts,RULES,past);
     a=a.replace(/\n*[^\n]*Checked your lessons[^\n]*/gi,'').trim();
     a=a.replace(/^\s*(For health questions about a real person|If the question is about a real sick person)[^\n]*\n+/i,'');
     if(!file)info.key=(before?before.parts[0].text+' ':'')+q.replace(/\s+/g,' ');
-    return a+from;
+    info.from=from;
+    return a;
   }catch(e){
     const saved=!file&&savedAnswer(full);if(saved)return saved;
     const own=!file&&fromLessons(full);
@@ -438,8 +439,10 @@ function note(text,me,key){
   chatLog=chatLog.slice(-200);write('vegaChat',chatLog);return d;
 }
 async function reply(q,file,past){
-  const wait=add('Thinking...'),info={},a=await answer(q,file,past,info);wait.remove();
+  const wait=add('Thinking...'),info={searching:()=>{wait.firstChild.textContent='🔎 Searching...'}},a=await answer(q,file,past,info);wait.remove();
   const m=note(a,false,info.key);
+  // the sources show for a short while, then go
+  if(info.from){const line=document.createElement('span');line.className='time sources';line.textContent=info.from;m.append(line);setTimeout(()=>line.remove(),10000)}
   if(voice)speak(a);
   return {m,a};
 }
