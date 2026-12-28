@@ -1,6 +1,7 @@
 // Network first, so updates show at once; the saved copy is only for opening offline
 const C='vega-v1';
-self.addEventListener('install',()=>self.skipWaiting());
+// keep the app itself on the phone, so it opens without data
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','manifest.webmanifest','logo2-192.png','logo2-512.png'])))});
 self.addEventListener('fetch',e=>{
   // Google's Firebase code never changes for a given version, so keep a copy and use it first
   if(e.request.method==='GET'&&e.request.url.startsWith('https://www.gstatic.com/firebasejs/')){
