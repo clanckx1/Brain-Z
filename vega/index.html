@@ -382,9 +382,20 @@ async function research(q){
   const u='https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=2&query='+encodeURIComponent(q);
   return ((await getJson(u)).resultList?.result||[]).filter(x=>x.abstractText).map(x=>({from:'Europe PMC',title:x.title,text:x.abstractText.replace(/<[^>]+>/g,' ').slice(0,700)}));
 }
+// open-access journals (engineering and medical research)
+async function journals(q){
+  const u='https://doaj.org/api/search/articles/'+encodeURIComponent(q)+'?pageSize=2';
+  return ((await getJson(u)).results||[]).map(x=>x.bibjson).filter(x=>x?.abstract).map(x=>({from:'DOAJ journals',title:x.title,text:x.abstract.replace(/<[^>]+>/g,' ').slice(0,700)}));
+}
+// official US drug labels: what a medicine is for and its warnings (no doses)
+async function drugs(q){
+  const names=q.split(' ').filter(w=>w.length>4).slice(0,8);if(!names.length)return [];
+  const u='https://api.fda.gov/drug/label.json?limit=1&search='+encodeURIComponent('openfda.generic_name:('+names.join(' ')+')');
+  return ((await getJson(u)).results||[]).map(x=>({from:'openFDA drug label',title:(x.openfda?.generic_name||['Medicine'])[0],text:[x.indications_and_usage,x.contraindications,x.warnings||x.warnings_and_cautions].map(v=>(v||[]).join(' ').slice(0,350)).filter(Boolean).join(' ')})).filter(x=>x.text);
+}
 async function lookUp(q){
   const words=wordList(q).filter(w=>w.length>2&&!SKIP.includes(w)).join(' ').slice(0,200)||q.slice(0,200);
-  const got=await Promise.allSettled([wikiSite('en.wikipedia.org','Wikipedia',words),wikiSite('en.wikibooks.org','Wikibooks',words),research(words)]);
+  const got=await Promise.allSettled([wikiSite('en.wikipedia.org','Wikipedia',words),wikiSite('en.wikibooks.org','Wikibooks',words),wikiSite('en.wikiversity.org','Wikiversity',words),research(words),journals(words),drugs(words)]);
   return got.flatMap(x=>x.status==='fulfilled'?x.value:[]);
 }
 const names=hits=>hits.map(h=>h.from+' ('+h.title+')').join(', ');
@@ -416,7 +427,7 @@ async function answer(q,file,past=[],info={}){
     const saved=!file&&savedAnswer(full);if(saved)return saved;
     const own=!file&&fromLessons(full);
     if(!file&&!hits.length&&!own&&web)hits=await lookUp(full);
-    if(hits.length&&(missing||!own))return e.message+' Here is what I found online:\n\n'+hits.slice(0,3).map(h=>h.from+': '+h.title+'\n'+h.text).join('\n\n');
+    if(hits.length&&(missing||!own))return e.message+' Here is what I found online:\n\n'+hits.slice(0,4).map(h=>h.from+': '+h.title+'\n'+h.text).join('\n\n');
     return own?own.text:e.message+' I found nothing on this in the lessons. Please try again later.';
   }
 }
