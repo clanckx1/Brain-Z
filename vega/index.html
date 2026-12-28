@@ -248,9 +248,15 @@ function add(text,me,when,key){
   const d=document.createElement('div');d.className='msg'+(me?' me':'');d.textContent=text;
   const t=document.createElement('span');t.className='time';t.textContent=when||new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   d.append(t);
-  if(!me&&text!=='Thinking...'){tool(d,'🔊 Read',()=>speak(text));tool(d,'⏹ Stop',hush)}
+  if(!me&&text!=='Thinking...'){tool(d,'🔊 Read',()=>speak(text));tool(d,'⏹ Stop',hush);tool(d,'📋 Copy',e=>copy(text,e.target))}
   if(key)keepTool(d,key,text);
   $('chat').append(d);$('chat').scrollTop=$('chat').scrollHeight;return d;
+}
+async function copy(text,b){
+  let ok=true;
+  try{await navigator.clipboard.writeText(text)}
+  catch(e){const t=document.createElement('textarea');t.value=text;document.body.append(t);t.select();ok=document.execCommand('copy');t.remove()}
+  b.textContent=ok?'✅ Copied':'Press and hold the text to copy';setTimeout(()=>b.textContent='📋 Copy',2500);
 }
 function tool(box,label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;box.append(b)}
 
