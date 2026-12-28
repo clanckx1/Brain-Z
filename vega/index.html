@@ -422,11 +422,12 @@ async function journals(q){
 async function drugs(q){
   const names=q.split(' ').filter(w=>w.length>4).slice(0,8);if(!names.length)return [];
   const u='https://api.fda.gov/drug/label.json?limit=1&search='+encodeURIComponent('openfda.generic_name:('+names.join(' ')+')');
-  return ((await getJson(u)).results||[]).map(x=>({from:'openFDA drug label',title:(x.openfda?.generic_name||['Medicine'])[0],text:[x.indications_and_usage,x.contraindications,x.warnings||x.warnings_and_cautions].map(v=>(v||[]).join(' ').slice(0,350)).filter(Boolean).join(' ')})).filter(x=>x.text);
+  return ((await getJson(u)).results||[]).map(x=>({from:'openFDA drug label',title:(x.openfda?.generic_name||['Medicine'])[0],text:[x.indications_and_usage,x.contraindications,x.warnings||x.warnings_and_cautions].map(v=>(v||[]).join(' ').slice(0,350)).filter(Boolean).join(' ')})).filter(x=>x.text&&x.title.toLowerCase().split(/[^a-z]+/).filter(Boolean).every(w=>q.split(' ').includes(w)));
 }
+const MEDICINE=/\b(drugs?|medicines?|medications?|tablets?|capsules?|syrup|injections?|side.effects?|contraindicat\w*|dose|dosage|used for|uses of|taking)\b/i;
 async function lookUp(q){
   const words=wordList(q).filter(w=>w.length>2&&!SKIP.includes(w)).join(' ').slice(0,200)||q.slice(0,200);
-  const got=await Promise.allSettled([wikiSite('en.wikipedia.org','Wikipedia',words),wikiSite('en.wikibooks.org','Wikibooks',words),wikiSite('en.wikiversity.org','Wikiversity',words),research(words),journals(words),drugs(words)]);
+  const got=await Promise.allSettled([wikiSite('en.wikipedia.org','Wikipedia',words),wikiSite('en.wikibooks.org','Wikibooks',words),wikiSite('en.wikiversity.org','Wikiversity',words),research(words),journals(words),MEDICINE.test(q)?drugs(words):[]]);
   return got.flatMap(x=>x.status==='fulfilled'?x.value:[]);
 }
 const names=hits=>hits.map(h=>h.from+' ('+h.title+')').join(', ');
@@ -449,7 +450,7 @@ async function answer(q,file,past=[],info={}){
     let a,from='';
     if(!navigator.onLine)throw new Error('You are offline.');
     if(!file&&missing){info.searching?.();hits=await lookUp(full)}
-    if(hits.length){parts[0]={text:q+notes+'\n\nOnline results (use only if relevant, and say which source you relied on):\n'+hits.map(h=>h.from+', '+h.title+': '+h.text).join('\n')};from='🌐 Looked up: '+names(hits)}
+    if(hits.length){parts[0]={text:q+notes+'\n\nOnline results (use only if relevant and say which source you relied on; never mention results you did not use):\n'+hits.map(h=>h.from+', '+h.title+': '+h.text).join('\n')};from='🌐 Looked up: '+names(hits)}
     a=await ask(parts,RULES,past);
     a=a.replace(/\n*[^\n]*Checked your lessons[^\n]*/gi,'').trim();
     a=a.replace(/^\s*(For health questions about a real person|If the question is about a real sick person)[^\n]*\n+/i,'');
